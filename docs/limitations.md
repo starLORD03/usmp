@@ -1,0 +1,94 @@
+# Limitations
+
+USMP never drops anything silently. Whatever can't be carried over is listed in the preview
+**before** anything is written, and listed again in the report as a *declared loss*. This page
+collects those cases, plus what USMP doesn't do yet, so you can decide before you start.
+
+!!! tip "Your data is never at risk"
+    The source is only read, never changed. Every run first saves a full backup (the `.usmp`
+    file), including the original iCalendar text of each event. A declared loss means the
+    *target* can't hold something; the backup still has it.
+
+## What USMP doesn't do yet
+
+| Not yet | Status |
+|---|---|
+| Contacts, tasks, reminders lists, notes | Calendar is the only domain so far. Contacts and tasks are [Phase 4](plan/ROADMAP.md). Tasks (`VTODO`) inside a `.ics` file are reported, not copied |
+| Outlook / Microsoft 365 | Planned in Phase 3 |
+| Undo a migration | Planned. For now, delete the calendars USMP created in the target app |
+| Encrypted backups | Planned. The `.usmp` backup and its progress file are **plain files** holding your calendar data. Keep them somewhere private and delete them when you no longer need them |
+| Ongoing sync | USMP copies once. Running the same migration again adds only new events and never duplicates, but changes and deletions in the source after the first run are not copied |
+| Installers | Install with `pipx` for now; Homebrew and standalone downloads are planned |
+| Graphical app | Command line only. A local web interface is [Phase 5](plan/ROADMAP.md) |
+
+## Moving into Google Calendar
+
+USMP keeps what Google would otherwise change, so it comes back out exactly. That includes meeting
+links from Zoom, Teams and others, booked rooms, the location as written, and invitations from
+other people. These can't be stored, and are declared:
+
+| Not kept | Why |
+|---|---|
+| Out-of-office, focus-time and birthday event *types* | Google only lets apps import ordinary events. The event itself, its time and its details are kept |
+| Group attendees (mailing lists as a guest) | Google has no equivalent |
+| Attachments that aren't Google Drive files | Google only stores Drive files |
+| Chair and non-participant roles, delegated replies | Google has no equivalent |
+| Reminders after the start, sound reminders, more than 5 reminders | Google's reminder limits. The first 5 are kept |
+| Meeting links, only when one event has so many that they don't fit Google's 1,024-character limit | They are still in the event's notes |
+
+Good to know:
+
+- **No invitation emails are sent.** Guests are copied, but nobody is notified.
+- **Invitations from someone else** show your calendar as an extra guest in Google, because Google
+  requires it. USMP leaves that guest out when reading back, so nothing changes if you move again.
+
+## Moving into iCloud, Nextcloud or another CalDAV server
+
+| Not kept | Why |
+|---|---|
+| A calendar's default time zone | It can't be set over CalDAV. Every event keeps its own time zone |
+| A calendar's colour or description | Only when the server refuses them |
+| A calendar's name, colour and description, when you pick an existing calendar to merge into | The existing calendar's own settings stay |
+| A calendar whose name is already taken | Created as `Work (2)`, shown in the report |
+
+iCloud limits how fast apps can write. If it slows you down, set `workers=2`
+(see [CalDAV guide](guides/caldav.md#large-calendars-and-busy-servers)).
+
+## Moving to or from a `.ics` file
+
+`.ics` is the most complete format, so very little is lost going *into* it. Reading an `.ics`
+file made by another app, these are declared because the calendar model doesn't hold them:
+
+- Alarms at a fixed date and time, or relative to the end of an event
+- Files embedded inside the event (links to files are kept)
+- Unusual statuses, privacy classes or attendee details that aren't part of the standard
+- Unknown `X-` properties from other apps, and to-dos, journals or free/busy blocks in the file
+- Attendees without an email address
+- Unknown time-zone names: times are converted to UTC so they stay at the same moment
+
+The original text of every event is kept in the backup either way.
+
+## Moving out of Google Calendar
+
+Google-only details (event types, colour ids and other app data) travel with each event as hidden
+data, in `.ics` files and on CalDAV servers alike. Other apps don't show them, but moving the
+calendar back into Google restores them. Details from one provider that a *different* provider
+can't take, for example another app's data going into Google, are declared.
+
+## Warnings about your data
+
+These are not losses. USMP points them out in the preview and changes nothing:
+
+- an event that ends before it starts, usually a flight whose arrival time was entered in the
+  wrong time zone
+- a timed (not all-day) event lasting more than 7 days
+
+## Tested so far
+
+| Path | Result |
+|---|---|
+| `.ics` → Google Calendar, 1,000 events (recurring series, exceptions, many time zones), real account | 0 mismatch, 0 missing, 0 declared losses |
+| `.ics` ↔ CalDAV (Radicale), on every code change | 0 mismatch, 0 missing |
+| iCloud and Nextcloud, real accounts | In progress |
+
+Found something missing from this list? [Open an issue](https://github.com/starLORD03/usmp/issues).

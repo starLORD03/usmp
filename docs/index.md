@@ -8,7 +8,7 @@ car's driver profile to the next.
 
 !!! note "Beta for calendars"
     Google Calendar, iCloud, Nextcloud, Fastmail, other CalDAV servers and `.ics` files work
-    today. See the [roadmap](plan/ROADMAP.md).
+    today. See [what can't be moved yet](limitations.md) and the [roadmap](plan/ROADMAP.md).
 
 ## Quick start
 
