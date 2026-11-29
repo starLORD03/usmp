@@ -51,6 +51,8 @@ uv run zensical serve                    # docs preview (needs: uv sync --group 
 - Python ≥ 3.11, full type hints, `mypy --strict` clean, ruff-formatted, 100-char lines.
 - Tests mirror the source tree under `tests/`. Use property-based tests (Hypothesis) for mappers
   and round-trips.
+- Never call anything with side effects inside an `assert` (writes, `remove()`, `list(writer…)`):
+  assign the result first, then assert on it. CodeQL fails the PR otherwise.
 - Branches: `feat/…`, `fix/…`, `docs/…`, `ci/…`, `chore/…`, `refactor/…`, `test/…`.
 - PR titles and commits follow Conventional Commits (`feat(calendar): …`). They drive releases.
 - Significant decisions get an ADR in `docs/adr/`.
