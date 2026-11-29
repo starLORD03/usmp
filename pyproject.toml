@@ -55,6 +55,9 @@ google = [
     "google-auth-oauthlib>=1.2",
     "requests>=2.32",
 ]
+encryption = [
+    "pyrage>=1.2",
+]
 
 [dependency-groups]
 dev = [
@@ -64,6 +67,7 @@ dev = [
     "ruff>=0.6",
     "pre-commit>=3.8",
     "hypothesis>=6.100",
+    "pyrage>=1.2",
     "jsonschema>=4.23",
     "types-jsonschema>=4.26.0.20261006",
     "radicale>=3.2",

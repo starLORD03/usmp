@@ -141,10 +141,10 @@ class _Migration:
     source: ConnectorInfo
 
 
-def _load(bundle_path: Path) -> _Migration:
+def _load(bundle_path: Path, passphrase: str | None) -> _Migration:
     try:
         record = read_progress_items(bundle_path)
-        with BundleReader(bundle_path) as bundle:
+        with BundleReader(bundle_path, passphrase=passphrase) as bundle:
             problems = bundle.validate()
             if problems:
                 raise UndoError(f"the backup {bundle_path} is damaged: {problems[0]}")
@@ -170,6 +170,7 @@ def undo(
     dry_run: bool = False,
     confirm: Callable[[UndoPlan], bool] = lambda _plan: True,
     progress: Callable[[str], None] = lambda _message: None,
+    passphrase: str | None = None,
 ) -> UndoResult:
     """Remove from ``target`` what the migration saved in ``bundle_path`` created there.
 
@@ -177,7 +178,7 @@ def undo(
     the report instead.
     """
     started = datetime.now(UTC)
-    migration = _load(bundle_path)
+    migration = _load(bundle_path, passphrase)
     header, written, items = migration.header, migration.written, migration.items
     items_sha256 = migration.items_sha256
     _check_target(header, target)

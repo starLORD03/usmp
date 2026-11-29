@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner, Result
 
-from tests.test_cli_migrate import invoke, source_dir  # noqa: F401 - fixture
+from tests.test_cli_migrate import PASSPHRASE, invoke, source_dir  # noqa: F401 - fixture
 from usmp.cli import undo as undo_cli
 from usmp.cli.app import app
 from usmp.core.progress import progress_path
@@ -116,3 +116,24 @@ def test_a_failure_while_removing_is_reported(
 
     assert result.exit_code == 1, result.output
     assert "Undo stopped early" in result.output and "disk full" in result.output
+
+
+def test_undo_an_encrypted_migration(
+    tmp_path: Path,
+    source_dir: Path,  # noqa: F811 - fixture
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BACKUP_PASS", PASSPHRASE)
+    migrated = invoke(tmp_path, source_dir, "--yes", "--passphrase-env", "BACKUP_PASS")
+    assert migrated.exit_code == 0, migrated.output
+    bundle = tmp_path / "backup.usmp"
+
+    locked = run(tmp_path, bundle, "--yes")
+    assert locked.exit_code == 2
+    assert files(tmp_path / "new") != []
+
+    result = run(tmp_path, bundle, "--yes", "--passphrase-env", "BACKUP_PASS")
+
+    assert result.exit_code == 0, result.output
+    assert files(tmp_path / "new") == []
+    assert PASSPHRASE not in result.output

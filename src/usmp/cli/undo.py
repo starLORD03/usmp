@@ -7,6 +7,7 @@ from typing import Annotated
 import typer
 from rich.table import Table
 
+from usmp.cli.bundle import PassphraseEnv
 from usmp.cli.migrate import (
     EXIT_CANCELLED,
     EXIT_ERROR,
@@ -17,7 +18,8 @@ from usmp.cli.migrate import (
     _progress,
     console,
 )
-from usmp.core.bundle import BundleError
+from usmp.cli.passphrase import existing_passphrase
+from usmp.core.bundle import BundleError, is_encrypted
 from usmp.core.models import UndoOutcome, UndoReport
 from usmp.core.progress import ProgressError, read_progress
 from usmp.core.report import LEFT_ALONE, UNDO_LABELS, write_undo_report
@@ -111,6 +113,7 @@ def command(
         bool, typer.Option("--dry-run", help="Show what would be removed; remove nothing.")
     ] = False,
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask for confirmation.")] = False,
+    passphrase_env: PassphraseEnv = None,
 ) -> None:
     """Undo a migration: remove from its target only what it created.
 
@@ -130,6 +133,7 @@ def command(
             default=False,
         )
 
+    passphrase = existing_passphrase(bundle, passphrase_env) if is_encrypted(bundle) else None
     try:
         result = undo(
             _target(bundle, target),
@@ -137,6 +141,7 @@ def command(
             dry_run=dry_run,
             confirm=confirm,
             progress=_progress,
+            passphrase=passphrase,
         )
     except (UndoError, ConnectorError, ProgressError, BundleError) as exc:
         console.print(f"[red]✗ {exc}[/red]")

@@ -26,7 +26,9 @@ Source ──read only──► canonical data ──► .usmp bundle (backup + 
   Afterwards, USMP reads everything back and verifies it.
 - **Safe to repeat, and to take back.** Re-runs never write anything twice, an interrupted run can
   be resumed, and `usmp undo` removes what a migration created, leaving everything else alone.
-- **Local-first.** Runs on your machine. Your data and credentials stay with you.
+- **Local-first.** Runs on your machine. Your data and credentials stay with you. Passwords live in
+  your OS keychain; the backup can be encrypted with a passphrase (`--encrypt`, with the `[encryption]` extra). See the
+  [threat model](docs/security/threat-model.md).
 
 Read the [architecture overview](docs/architecture/overview.md) for details.
 
