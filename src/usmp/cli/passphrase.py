@@ -10,7 +10,9 @@ from pathlib import Path
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 
+from usmp.core import encryption
 from usmp.core.encryption import MIN_PASSPHRASE, check_passphrase
 
 console = Console()
@@ -22,7 +24,7 @@ def _interactive() -> bool:
 
 
 def _fail(message: str) -> typer.Exit:
-    console.print(f"[red]✗ {message}[/red]")
+    console.print(f"[red]✗ {escape(message)}[/red]")
     return typer.Exit(EXIT_ERROR)
 
 
@@ -35,6 +37,10 @@ def _from_env(name: str) -> str:
 
 def new_passphrase(env: str | None) -> str:
     """A passphrase to encrypt a new backup with: from ``env``, or asked twice."""
+    try:
+        encryption.require()
+    except encryption.EncryptionUnavailable as exc:
+        raise _fail(str(exc)) from None
     if env is not None:
         value = _from_env(env)
     elif not _interactive():

@@ -226,7 +226,7 @@ class BundleReader:
             raise BundleError(f"{self.path} is too large to decrypt")
         try:
             return encryption.decrypt(self.path.read_bytes(), passphrase)
-        except encryption.DecryptionError as exc:
+        except (encryption.DecryptionError, encryption.EncryptionUnavailable) as exc:
             raise BundleError(f"cannot open {self.path}: {exc}") from None
 
     # Structure checks happen before any entry is decompressed.

@@ -497,3 +497,16 @@ def test_import_an_encrypted_backup_without_a_record(
 
     assert result.exit_code == migrate_cli.EXIT_OK, result.output
     assert len(list((tmp_path / "other").rglob("*.json"))) == 4
+
+
+def test_encrypt_without_the_extra_says_how_to_install(
+    tmp_path: Path, source_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("usmp.core.encryption.available", lambda: False)
+    monkeypatch.setenv("BACKUP_PASS", PASSPHRASE)
+
+    result = invoke(tmp_path, source_dir, "--yes", "--passphrase-env", "BACKUP_PASS")
+
+    assert result.exit_code == migrate_cli.EXIT_ERROR
+    assert "usmp-protocol[encryption]" in text(result)
+    assert not (tmp_path / "backup.usmp").exists()

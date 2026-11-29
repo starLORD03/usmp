@@ -48,9 +48,9 @@ a passphrase the user gave (spec §7.1).
 ## Consequences
 
 - Users can always recover a backup with standard tools: `age -d backup.usmp > plain.usmp`.
-- pyrage becomes a required dependency. Platforms without a prebuilt wheel (for example Alpine
-  Linux or Windows on Arm) need a Rust toolchain to install USMP. If that becomes a problem the
-  dependency can move to an optional extra without changing the format.
+- pyrage is an optional extra (`usmp-protocol[encryption]`), so the basic install never needs a
+  Rust toolchain on platforms without a prebuilt wheel (for example Alpine Linux or Windows on
+  Arm). Without it, USMP still recognises an encrypted backup and says how to install encryption.
 - An encrypted bundle is decrypted in memory to read it; bundles larger than the reader's size
   limit are refused. Calendar backups are typically a few MB.
 - The age scrypt work factor (about half a second per encryption or decryption) is chosen by the

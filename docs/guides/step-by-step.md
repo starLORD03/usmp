@@ -124,8 +124,9 @@ date range and calendars it started with.
 ## Protecting the backup
 
 The backup (`.usmp`) is a full copy of your calendar. Only your user account can read it, but
-anyone who gets the file (a lost laptop, a shared folder) can. To lock it with a passphrase, say
-**yes** when the wizard asks "Protect the backup with a passphrase?", or add `--encrypt`:
+anyone who gets the file (a lost laptop, a shared folder) can. Encryption is an optional add-on;
+install it once with `pipx install --force 'usmp-protocol[google,encryption]'` (keep `google` if
+you use Google). Then, to lock the backup with a passphrase, say **yes** when the wizard asks "Protect the backup with a passphrase?", or add `--encrypt`:
 
 ```console
 $ usmp migrate --from … --to … --encrypt

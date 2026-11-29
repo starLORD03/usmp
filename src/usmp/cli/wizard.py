@@ -13,7 +13,9 @@ from pathlib import Path
 import typer
 from keyring.errors import KeyringError
 from rich.console import Console
+from rich.markup import escape
 
+from usmp.core import encryption
 from usmp.core.selection import SelectionError, make_selection
 from usmp.sdk import credentials, registry
 from usmp.sdk.connector import ConnectorError
@@ -254,11 +256,17 @@ def date_range() -> tuple[str | None, str | None]:
 
 
 def encrypt_backup() -> bool:
-    """Ask whether to encrypt the backup with a passphrase."""
+    """Ask whether to encrypt the backup with a passphrase (only if encryption is installed)."""
     console.print(
         "\n[bold]Backup:[/bold] a full copy of your calendar is saved on this computer before "
         "anything is written."
     )
+    if not encryption.available():
+        console.print(
+            "  [dim]To protect it with a passphrase, install encryption: "
+            f"{escape(encryption.INSTALL_HINT)}[/dim]"
+        )
+        return False
     return bool(typer.confirm("Protect the backup with a passphrase?", default=False))
 
 

@@ -2570,7 +2570,6 @@ dependencies = [
     { name = "icalendar" },
     { name = "keyring" },
     { name = "pydantic" },
-    { name = "pyrage" },
     { name = "python-dateutil" },
     { name = "rich" },
     { name = "typer" },
@@ -2578,6 +2577,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+encryption = [
+    { name = "pyrage" },
+]
 google = [
     { name = "google-auth" },
     { name = "google-auth-oauthlib" },
@@ -2592,6 +2594,7 @@ dev = [
     { name = "jsonschema" },
     { name = "mypy" },
     { name = "pre-commit" },
+    { name = "pyrage" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "radicale" },
@@ -2614,14 +2617,14 @@ requires-dist = [
     { name = "icalendar", specifier = ">=6.1" },
     { name = "keyring", specifier = ">=25" },
     { name = "pydantic", specifier = ">=2.8" },
-    { name = "pyrage", specifier = ">=1.2" },
+    { name = "pyrage", marker = "extra == 'encryption'", specifier = ">=1.2" },
     { name = "python-dateutil", specifier = ">=2.8" },
     { name = "requests", marker = "extra == 'google'", specifier = ">=2.32" },
     { name = "rich", specifier = ">=13" },
     { name = "typer", specifier = ">=0.12" },
     { name = "tzdata", marker = "sys_platform == 'win32'", specifier = ">=2024.1" },
 ]
-provides-extras = ["google"]
+provides-extras = ["google", "encryption"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -2631,6 +2634,7 @@ dev = [
     { name = "jsonschema", specifier = ">=4.23" },
     { name = "mypy", specifier = ">=1.11" },
     { name = "pre-commit", specifier = ">=3.8" },
+    { name = "pyrage", specifier = ">=1.2" },
     { name = "pytest", specifier = ">=8" },
     { name = "pytest-cov", specifier = ">=5" },
     { name = "radicale", specifier = ">=3.2" },

@@ -333,6 +333,13 @@ def test_backup_passphrase_is_asked_and_never_printed(
     assert (tmp_path / "b.usmp").read_bytes().startswith(b"age-encryption.org/v1\n")
 
 
+def test_backup_question_is_skipped_without_encryption(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("usmp.core.encryption.available", lambda: False)
+    with runner.isolation(input="") as streams:
+        assert wizard.encrypt_backup() is False
+        assert b"usmp-protocol[encryption]" in streams[0].getvalue()
+
+
 def test_printed_command_is_safe_to_paste() -> None:
     import shlex
 
