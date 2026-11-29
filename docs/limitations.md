@@ -13,7 +13,8 @@ collects those cases, plus what USMP doesn't do yet, so you can decide before yo
 
 | Not yet | Status |
 |---|---|
-| Contacts, tasks, reminders lists, notes | Calendar is the only domain so far. Contacts and tasks are [Phase 4](plan/ROADMAP.md). Tasks (`VTODO`) inside a `.ics` file are reported, not copied |
+| Contacts from iCloud, Nextcloud or Google directly | Contacts work with `.vcf` files today ([guide](guides/contacts-vcard.md)). CardDAV and Google Contacts connectors are next in [Phase 4](plan/ROADMAP.md) |
+| Tasks, reminders lists, notes | Tasks are [Phase 4](plan/ROADMAP.md). Tasks (`VTODO`) inside a `.ics` file are reported, not copied |
 | Outlook / Microsoft 365 | Planned in Phase 3 |
 | Undo a migration | Planned. For now, delete the calendars USMP created in the target app |
 | Encrypted backups | Planned. The `.usmp` backup and its progress file are **plain files** holding your calendar data. Keep them somewhere private and delete them when you no longer need them |
@@ -75,6 +76,23 @@ data, in `.ics` files and on CalDAV servers alike. Other apps don't show them, b
 calendar back into Google restores them. Details from one provider that a *different* provider
 can't take, for example another app's data going into Google, are declared.
 
+## Contacts in `.vcf` files
+
+Names, organisations, emails, phones, addresses, web pages, chat accounts, birthdays (also
+without a year), anniversaries, notes, labels, groups, photos and related people are all kept.
+Anything else on a card (Apple's social profiles, phonetic names, `GENDER`, …) stays with the
+contact exactly as written and is written back into vCard files. Declared:
+
+| Not kept | Why |
+|---|---|
+| An address book's description | A `.vcf` file has nowhere to keep it |
+| An address book name that isn't a safe file name (`Work/Home`) | The file is called `Work-Home.vcf` |
+| Details of a value such as its language (`LANGUAGE`, `PID`, `ALTID`) | The contacts model has no place for them |
+| A card's missing UID | One is made from the card's contents |
+
+Each `.vcf` file is one address book. A folder of one-card-per-file exports becomes one address
+book per card, so combine them into one file first.
+
 ## Warnings about your data
 
 These are not losses. USMP points them out in the preview and changes nothing:
@@ -82,6 +100,8 @@ These are not losses. USMP points them out in the preview and changes nothing:
 - an event that ends before it starts, usually a flight whose arrival time was entered in the
   wrong time zone
 - a timed (not all-day) event lasting more than 7 days
+- a contact with no name, organisation, email or phone, two cards with the same UID, or a very
+  large photo
 
 ## Tested so far
 
@@ -90,5 +110,6 @@ These are not losses. USMP points them out in the preview and changes nothing:
 | `.ics` → Google Calendar, 1,000 events (recurring series, exceptions, many time zones), real account | 0 mismatch, 0 missing, 0 declared losses |
 | `.ics` ↔ CalDAV (Radicale), on every code change | 0 mismatch, 0 missing |
 | iCloud and Nextcloud, real accounts | In progress |
+| `.vcf` → `.vcf` and JSON, 1,000 synthetic contacts and Apple, Google, Outlook and vCard 4.0 exports, on every code change | 0 mismatch, 0 missing, 0 declared losses for the synthetic contacts |
 
 Found something missing from this list? [Open an issue](https://github.com/starLORD03/usmp/issues).
