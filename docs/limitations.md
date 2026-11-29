@@ -16,11 +16,19 @@ collects those cases, plus what USMP doesn't do yet, so you can decide before yo
 | Contacts from iCloud, Nextcloud or Google directly | Contacts work with `.vcf` files today ([guide](guides/contacts-vcard.md)). CardDAV and Google Contacts connectors are next in [Phase 4](plan/ROADMAP.md) |
 | Tasks, reminders lists, notes | Tasks are [Phase 4](plan/ROADMAP.md). Tasks (`VTODO`) inside a `.ics` file are reported, not copied |
 | Outlook / Microsoft 365 | Planned in Phase 3 |
-| Undo a migration | Planned. For now, delete the calendars USMP created in the target app |
-| Encrypted backups | Planned. The `.usmp` backup and its progress file are **plain files** holding your calendar data. Keep them somewhere private and delete them when you no longer need them |
+| Undo into `.vcf` files | `usmp undo` works for calendars (Google, CalDAV, `.ics`); undoing a contacts migration into `.vcf` files is not supported yet |
 | Ongoing sync | USMP copies once. Running the same migration again adds only new events and never duplicates, but changes and deletions in the source after the first run are not copied |
 | Installers | Install with `pipx` for now; Homebrew and standalone downloads are planned |
 | Graphical app | Command line only. A local web interface is [Phase 5](plan/ROADMAP.md) |
+
+## Backups are plain files unless you encrypt them
+
+The `.usmp` backup and the progress file next to it hold your data and are readable only by your
+user account. Anyone who gets a copy of the backup can read it, unless you protect it with a
+passphrase (`--encrypt`, after installing the optional add-on:
+`pipx install --force 'usmp-protocol[google,encryption]'`). A forgotten passphrase cannot be
+recovered. Delete backups you no longer need. See the
+[threat model](security/threat-model.md).
 
 ## Moving into Google Calendar
 
