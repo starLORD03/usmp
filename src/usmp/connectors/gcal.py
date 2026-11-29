@@ -1086,6 +1086,8 @@ def sign_in(
         authorization_prompt_message="Sign in here: {url}",
         success_message="Signed in to USMP. You can close this window.",
     )
+    if contacts:
+        _check_granted(creds, scopes[0], write=write)
     session = transport.AuthorizedSession(creds)
     if contacts:
         response = session.get(USERINFO, timeout=60)
@@ -1094,6 +1096,19 @@ def sign_in(
         return str(response.json()["email"]), str(creds.to_json())
     primary = _Api(session, read_only=True).call("GET", "/calendars/primary")
     return str(primary["id"]), str(creds.to_json())
+
+
+def _check_granted(creds: Any, scope: str, *, write: bool) -> None:
+    """Refuse a sign-in where the person unticked the contacts permission on Google's screen.
+
+    Scope checking is relaxed for contacts (Google may add ``openid``), so check it here.
+    """
+    granted = getattr(creds, "granted_scopes", None) or getattr(creds, "scopes", None)
+    if granted is not None and scope not in set(granted):
+        raise ConnectorError(
+            "Google did not give access to your contacts (the permission was not ticked): run "
+            f"`{auth_command(write=write, contacts=True)}` again and allow access to contacts"
+        )
 
 
 def session_factory(account: str, *, write: bool, contacts: bool = False) -> Callable[[], Any]:

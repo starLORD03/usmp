@@ -656,6 +656,27 @@ class TestSignIn:
         assert (account, token) == ("me@gmail.com", "TOKEN")
         assert scopes == [[gcal.CONTACTS_WRITE_SCOPE, gcal.EMAIL_SCOPE]]
 
+    def test_sign_in_without_the_contacts_permission_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        class Creds:
+            granted_scopes = (gcal.EMAIL_SCOPE, "openid")
+
+        class Flow:
+            @staticmethod
+            def from_client_secrets_file(path: str, scopes: list[str], **_: Any) -> "Flow":
+                return Flow()
+
+            def run_local_server(self, **_: Any) -> Creds:
+                return Creds()
+
+        import google_auth_oauthlib.flow as flow_module
+
+        monkeypatch.setattr(flow_module, "InstalledAppFlow", Flow)
+
+        with pytest.raises(ConnectorError, match="did not give access to your contacts"):
+            gcal.sign_in("client.json", write=True, contacts=True)
+
 
 def test_info_label_defaults_to_account() -> None:
     assert connector().info().label == "me@example.com"
