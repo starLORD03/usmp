@@ -2,8 +2,9 @@
 
 The `vcard` connector reads and writes contacts as `.vcf` files: what Apple Contacts, Google
 Contacts, Outlook and Android export and import. It is the first connector for the contacts
-domain ([spec](https://github.com/starLORD03/usmp/blob/main/spec/domains/contacts.md)); iCloud,
-Nextcloud and Google Contacts connectors are next on the [roadmap](../plan/ROADMAP.md).
+domain ([spec](https://github.com/starLORD03/usmp/blob/main/spec/domains/contacts.md)). For
+iCloud, Nextcloud and Fastmail directly, see [CardDAV](contacts-carddav.md); Google Contacts is
+next on the [roadmap](../plan/ROADMAP.md).
 
 ## Get your contacts out
 
@@ -54,6 +55,8 @@ Reported as **declared losses** (shown before you migrate):
 | A card without a UID | One is made from the card's contents, so it stays the same each time |
 
 Running the same migration again writes nothing new, and USMP never overwrites an existing file.
+`usmp undo <backup>` takes out the cards a migration wrote (unless you changed them since) and
+deletes a file it created once it holds nothing else.
 
 ## Make a test address book
 
