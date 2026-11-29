@@ -12,10 +12,13 @@ from typing import Any
 from pydantic import BaseModel
 
 from usmp.core.models import DataWarning, Item, Selection
-from usmp.domains import calendar
+from usmp.domains import calendar, contacts
 from usmp.domains.calendar import checks as calendar_checks
 from usmp.domains.calendar import model as calendar_model
 from usmp.domains.calendar import select as calendar_select
+from usmp.domains.contacts import checks as contacts_checks
+from usmp.domains.contacts import model as contacts_model
+from usmp.domains.contacts import select as contacts_select
 
 
 @dataclass(frozen=True)
@@ -38,6 +41,14 @@ KNOWN: dict[tuple[str, int], Domain] = {
         problems=calendar.problems,
         select=calendar_select.select,
         warnings=calendar_checks.warnings,
+    ),
+    (contacts.DOMAIN, contacts.SCHEMA_VERSION): Domain(
+        name=contacts.DOMAIN,
+        schema_version=contacts.SCHEMA_VERSION,
+        types=contacts_model.ITEM_TYPES,
+        problems=contacts.problems,
+        select=contacts_select.select,
+        warnings=contacts_checks.warnings,
     ),
 }
 

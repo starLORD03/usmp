@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Draft 0.1** (Phase 1). Breaking changes are possible until spec 1.0. |
 | Schemas | [`schemas/core/`](schemas/core/) (JSON Schema 2020-12, generated from the reference implementation) |
-| Domains | [Calendar](domains/calendar.md) |
+| Domains | [Calendar](domains/calendar.md) · [Contacts](domains/contacts.md) |
 | Editors | starLORD03 |
 
 The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT and MAY are to be interpreted as
@@ -211,12 +211,14 @@ twice or change items already on the target.
 
 A migration MAY move only part of what the source exported, described by a **selection**
 (`Selection` in `verification-report.schema.json`): an optional `since` and `until` instant and an
-optional list of collection names (`collections`; calendars in the calendar domain).
+optional list of collection names (`collections`; calendars in the calendar domain, address
+books in the contacts domain).
 
 * The bundle still holds everything that was exported. The selection is applied afterwards, so
   the same backup can later be imported in full or with another selection.
 * Which items a selection keeps is defined by each domain spec (calendar: §8 of
-  [`domains/calendar.md`](domains/calendar.md)). A domain without such rules MUST refuse a
+  [`domains/calendar.md`](domains/calendar.md); contacts: §6 of
+  [`domains/contacts.md`](domains/contacts.md)). A domain without such rules MUST refuse a
   selection rather than guess. Domain rules MUST keep related items together (for calendars, a
   recurring series with all its overridden occurrences) and SHOULD err on the side of keeping an
   item when its position cannot be determined.

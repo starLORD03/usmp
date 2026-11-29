@@ -1,0 +1,616 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://starlord03.github.io/usmp/schemas/domains/contacts/v1/contact.schema.json",
+  "$defs": {
+    "Address": {
+      "additionalProperties": false,
+      "description": "A postal address (vCard `ADR`). `street` may hold several lines.",
+      "properties": {
+        "types": {
+          "description": "Lower-case vCard `TYPE` tokens, e.g. `home`, `work`, `cell`, `fax`.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Types",
+          "type": "array"
+        },
+        "pref": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Preference, 1 is most preferred (vCard `PREF`).",
+          "title": "Pref"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A custom label, e.g. Apple's `X-ABLabel`.",
+          "title": "Label"
+        },
+        "po_box": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Po Box"
+        },
+        "extended": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Apartment, suite, building.",
+          "title": "Extended"
+        },
+        "street": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Street"
+        },
+        "locality": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Locality"
+        },
+        "region": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Region"
+        },
+        "postal_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Postal Code"
+        },
+        "country": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Country"
+        }
+      },
+      "title": "Address",
+      "type": "object"
+    },
+    "Email": {
+      "additionalProperties": false,
+      "properties": {
+        "types": {
+          "description": "Lower-case vCard `TYPE` tokens, e.g. `home`, `work`, `cell`, `fax`.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Types",
+          "type": "array"
+        },
+        "pref": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Preference, 1 is most preferred (vCard `PREF`).",
+          "title": "Pref"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A custom label, e.g. Apple's `X-ABLabel`.",
+          "title": "Label"
+        },
+        "address": {
+          "title": "Address",
+          "type": "string"
+        }
+      },
+      "required": [
+        "address"
+      ],
+      "title": "Email",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "Link": {
+      "additionalProperties": false,
+      "description": "A web page (vCard `URL`) or an online service such as chat (vCard `IMPP`).",
+      "properties": {
+        "types": {
+          "description": "Lower-case vCard `TYPE` tokens, e.g. `home`, `work`, `cell`, `fax`.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Types",
+          "type": "array"
+        },
+        "pref": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Preference, 1 is most preferred (vCard `PREF`).",
+          "title": "Pref"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A custom label, e.g. Apple's `X-ABLabel`.",
+          "title": "Label"
+        },
+        "uri": {
+          "title": "Uri",
+          "type": "string"
+        },
+        "service": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "e.g. `Skype` (Apple's `X-SERVICE-TYPE`).",
+          "title": "Service"
+        }
+      },
+      "required": [
+        "uri"
+      ],
+      "title": "Link",
+      "type": "object"
+    },
+    "Name": {
+      "additionalProperties": false,
+      "description": "The parts of a name (vCard `N`).",
+      "properties": {
+        "prefixes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prefixes"
+        },
+        "given": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Given"
+        },
+        "additional": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Middle names.",
+          "title": "Additional"
+        },
+        "family": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Family"
+        },
+        "suffixes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Suffixes"
+        }
+      },
+      "title": "Name",
+      "type": "object"
+    },
+    "Organization": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "units": {
+          "description": "Departments, largest first.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Units",
+          "type": "array"
+        }
+      },
+      "title": "Organization",
+      "type": "object"
+    },
+    "Phone": {
+      "additionalProperties": false,
+      "properties": {
+        "types": {
+          "description": "Lower-case vCard `TYPE` tokens, e.g. `home`, `work`, `cell`, `fax`.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Types",
+          "type": "array"
+        },
+        "pref": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Preference, 1 is most preferred (vCard `PREF`).",
+          "title": "Pref"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A custom label, e.g. Apple's `X-ABLabel`.",
+          "title": "Label"
+        },
+        "number": {
+          "title": "Number",
+          "type": "string"
+        }
+      },
+      "required": [
+        "number"
+      ],
+      "title": "Phone",
+      "type": "object"
+    },
+    "Related": {
+      "additionalProperties": false,
+      "description": "Someone related to the contact (vCard `RELATED`): a name, or a link to their card.",
+      "properties": {
+        "value": {
+          "title": "Value",
+          "type": "string"
+        },
+        "types": {
+          "description": "e.g. `spouse`, `child`, `friend`.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Types",
+          "type": "array"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "Related",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One contact card.",
+  "properties": {
+    "uid": {
+      "description": "vCard UID; stays the same wherever the card goes.",
+      "title": "Uid",
+      "type": "string"
+    },
+    "kind": {
+      "default": "individual",
+      "enum": [
+        "individual",
+        "group",
+        "org",
+        "location"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "full_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The name as shown (vCard `FN`).",
+      "title": "Full Name"
+    },
+    "name": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Name"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "nicknames": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Nicknames",
+      "type": "array"
+    },
+    "organizations": {
+      "items": {
+        "$ref": "#/$defs/Organization"
+      },
+      "title": "Organizations",
+      "type": "array"
+    },
+    "titles": {
+      "description": "Job titles (vCard `TITLE`).",
+      "items": {
+        "type": "string"
+      },
+      "title": "Titles",
+      "type": "array"
+    },
+    "roles": {
+      "description": "Roles (vCard `ROLE`).",
+      "items": {
+        "type": "string"
+      },
+      "title": "Roles",
+      "type": "array"
+    },
+    "emails": {
+      "items": {
+        "$ref": "#/$defs/Email"
+      },
+      "title": "Emails",
+      "type": "array"
+    },
+    "phones": {
+      "items": {
+        "$ref": "#/$defs/Phone"
+      },
+      "title": "Phones",
+      "type": "array"
+    },
+    "addresses": {
+      "items": {
+        "$ref": "#/$defs/Address"
+      },
+      "title": "Addresses",
+      "type": "array"
+    },
+    "urls": {
+      "items": {
+        "$ref": "#/$defs/Link"
+      },
+      "title": "Urls",
+      "type": "array"
+    },
+    "online_services": {
+      "description": "vCard `IMPP`.",
+      "items": {
+        "$ref": "#/$defs/Link"
+      },
+      "title": "Online Services",
+      "type": "array"
+    },
+    "birthday": {
+      "anyOf": [
+        {
+          "description": "`YYYY-MM-DD`, or `--MM-DD` when the year is not known.",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Birthday"
+    },
+    "anniversary": {
+      "anyOf": [
+        {
+          "description": "`YYYY-MM-DD`, or `--MM-DD` when the year is not known.",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Anniversary"
+    },
+    "notes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+    },
+    "categories": {
+      "description": "Labels or groups the contact belongs to.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Categories",
+      "type": "array"
+    },
+    "photo": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "A link to the photo, or the photo itself as a `data:` URI.",
+      "title": "Photo"
+    },
+    "related": {
+      "items": {
+        "$ref": "#/$defs/Related"
+      },
+      "title": "Related",
+      "type": "array"
+    },
+    "members": {
+      "description": "For a group: the members' UIDs as URIs, e.g. `urn:uuid:…`.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Members",
+      "type": "array"
+    },
+    "provider_data": {
+      "description": "Provider-specific details with no place in the model, keyed by connector or format name, so the card can be restored exactly on the same provider.",
+      "patternProperties": {
+        "^[a-z][a-z0-9_-]*$": {
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "type": "object"
+        }
+      },
+      "title": "Provider Data",
+      "type": "object"
+    }
+  },
+  "required": [
+    "uid"
+  ],
+  "title": "Contact",
+  "type": "object"
+}
