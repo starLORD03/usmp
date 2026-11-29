@@ -108,6 +108,15 @@ Implementations MUST reject items of this domain whose payload is invalid or not
   is used and declared as a `value_converted` loss on `name` (severity `info`). A file cannot
   hold an address book's `description`, so `vcard` connectors do not list it as writable and the
   loss is declared before migrating.
+* **CardDAV (RFC 6352).** An address-book collection is an `address_book` item: `name` ↔
+  `DAV:displayname`, `description` ↔ `CARDDAV:addressbook-description`. Each card resource is one
+  `contact`, written with `If-None-Match: *` so nothing is overwritten. Writers mark address books
+  they create with the WebDAV property `{https://github.com/starLORD03/usmp}usmp-id` where the
+  server allows it, and set `X-USMP-ADDRESSBOOK-ID` on cards only in address books they created.
+  Collections the server generates and no user owns (Nextcloud's `z-server-generated--system`)
+  are not read. A server that allows only one address book (iCloud) gets every address book
+  merged into it; the writer declares losses on the address book's `name` and
+  `description` before migrating.
 
 ## 6. Selecting contacts
 

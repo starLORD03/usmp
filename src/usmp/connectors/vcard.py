@@ -16,29 +16,30 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import ClassVar
 
-from pydantic import ValidationError
-
+from usmp.connectors._ical import NOT_MARKED
 from usmp.connectors._vcard import (
     USMP_BOOK_ID,
     USMP_ID,
     Line,
-    Losses,
     build_vcard,
+    card_uid,
     cards,
-    contact_payload,
+    contact_losses,
+    contact_record,
     contacts_capabilities,
     generated_uid,
     marker,
-    raw_name,
-    unstorable_fields,
 )
 from usmp.core.models import CapabilityManifest, Item, LossReason, LossRecord, Severity
-from usmp.domains.contacts import address_book_item, contact_item
+from usmp.domains.contacts import address_book_item
 from usmp.sdk.connector import (
     Connector,
     ConnectorError,
     ExportRecord,
     Reader,
+    Removal,
+    RemovalOutcome,
+    RemovalResult,
     Writer,
     WriteResult,
 )
@@ -46,6 +47,7 @@ from usmp.sdk.connector import (
 NAME = "vcard"
 DOMAIN = "contacts"
 DEFAULT_BOOK = "Contacts"
+NOT_EMPTY = "it still holds contacts"
 _UNSAFE_NAME = re.compile(r'[\\/:*?"<>|#\x00-\x1f]')
 
 
@@ -63,7 +65,7 @@ def _native_ids(
     """``(native id, lines, generated UID or None)`` per card; repeated UIDs get ``#2``, ``#3``…"""
     seen: dict[str, int] = {}
     for lines in found:
-        uid = next((ln.value.strip() for ln in lines if ln.name == "UID" and ln.value.strip()), "")
+        uid = card_uid(lines) or ""
         generated = not uid
         uid = uid or generated_uid(lines)
         seen[uid] = seen.get(uid, 0) + 1
@@ -75,33 +77,8 @@ def _read_file(path: Path) -> Iterator[ExportRecord]:
     book = address_book_item(NAME, path.name, {"name": path.stem or DEFAULT_BOOK})
     yield ExportRecord(item=book)
     for native_id, lines, generated in _native_ids(path, _parse(path)):
-        losses = Losses()
-        payload = contact_payload(lines, losses)
-        if generated:
-            payload["uid"] = generated
-            losses.lose("uid", "card had no UID; one was generated from its contents")
-        try:
-            item = contact_item(NAME, native_id, payload, parent=book.usmp_id)
-        except ValidationError as exc:
-            first = exc.errors()[0]
-            raise ConnectorError(
-                f"{path}: card {payload.get('uid')} cannot be represented: "
-                f"{'.'.join(map(str, first['loc']))}: {first['msg']}"
-            ) from exc
-        records = [
-            LossRecord(
-                usmp_id=item.usmp_id,
-                field=f,
-                reason=r,
-                severity=Severity.INFO if f == "uid" else Severity.WARNING,
-                stage="export",
-                detail=d,
-            )
-            for f, r, d in losses.items
-        ]
-        text = "BEGIN:VCARD\r\n" + "".join(ln.text + "\r\n" for ln in lines) + "END:VCARD\r\n"
-        yield ExportRecord(
-            item=item, losses=records, raw=text.encode(), raw_name=raw_name(native_id)
+        yield contact_record(
+            NAME, native_id, lines, parent=book.usmp_id, where=str(path), generated=generated
         )
 
 
@@ -153,14 +130,6 @@ def _markers(paths: Iterable[Path]) -> tuple[dict[str, Path], dict[str, str]]:
             if contact_id := marker(lines, USMP_ID):
                 contacts[contact_id] = native_id
     return books, contacts
-
-
-def _contact_losses(item: Item) -> tuple[LossRecord, ...]:
-    return tuple(
-        LossRecord(usmp_id=item.usmp_id, field=f, reason=LossReason.VALUE_CONVERTED,
-                   stage="import", detail="vCard cannot store this value exactly")
-        for f in unstorable_fields(item.payload)
-    )  # fmt: skip
 
 
 def _book_losses(item: Item, path: Path) -> tuple[LossRecord, ...]:
@@ -217,7 +186,7 @@ class _VcardWriter(Writer):
                 path = books[item.usmp_id]
                 yield WriteResult(item.usmp_id, path.name, _book_losses(item, path))
             elif item.type == "contact" and item.usmp_id in contacts:
-                yield WriteResult(item.usmp_id, contacts[item.usmp_id], _contact_losses(item))
+                yield WriteResult(item.usmp_id, contacts[item.usmp_id], contact_losses(item))
 
     def write(self, items: Iterable[Item]) -> Iterator[WriteResult]:
         files: dict[str, _PendingFile] = {}  # address book usmp_id -> file
@@ -229,7 +198,8 @@ class _VcardWriter(Writer):
             if item.type == "address_book":
                 path = self._target(str(item.payload["name"]), {f.path for f in files.values()})
                 files[item.usmp_id] = _PendingFile(path, item.usmp_id)
-                results.append(WriteResult(item.usmp_id, path.name, _book_losses(item, path)))
+                losses = _book_losses(item, path)
+                results.append(WriteResult(item.usmp_id, path.name, losses, created=True))
                 continue
             if item.parent in self._present:
                 raise ConnectorError(
@@ -250,7 +220,7 @@ class _VcardWriter(Writer):
             count[uid] = count.get(uid, 0) + 1
             suffix = f"#{count[uid]}" if count[uid] > 1 else ""
             native_id = f"{pending.path.name}#{uid}{suffix}"
-            results.append(WriteResult(item.usmp_id, native_id, _contact_losses(item)))
+            results.append(WriteResult(item.usmp_id, native_id, contact_losses(item)))
         if not self.single:
             self._path.mkdir(parents=True, exist_ok=True)
         for pending in files.values():
@@ -258,16 +228,91 @@ class _VcardWriter(Writer):
         # Only report items once their file is safely on disk.
         yield from results
 
+    @property
+    def _base(self) -> Path:
+        return self._path.parent if self.single else self._path
+
+    def remove(self, domain: str, removals: Sequence[Removal]) -> Iterator[RemovalResult]:
+        if domain != DOMAIN:
+            return
+        contacts: dict[str, list[Removal]] = {}
+        for removal in removals:
+            if removal.type == "contact":
+                contacts.setdefault(removal.native_id.split("#", 1)[0], []).append(removal)
+        for name, group in sorted(contacts.items()):
+            yield from self._remove_cards(self._base / name, group)
+        for removal in removals:
+            if removal.type == "address_book":
+                yield self._remove_file(removal)
+            elif removal.type != "contact":
+                yield RemovalResult(removal.usmp_id, RemovalOutcome.KEPT, "not a contacts item")
+
+    def _remove_cards(self, path: Path, group: Sequence[Removal]) -> Iterator[RemovalResult]:
+        if not path.is_file():
+            for removal in group:
+                yield RemovalResult(removal.usmp_id, RemovalOutcome.ALREADY_GONE)
+            return
+        original = path.read_bytes()
+        parsed = _native_ids(path, list(cards(original)))
+        found = {native_id: lines for native_id, lines, _ in parsed}
+        drop: set[str] = set()
+        outcomes = []
+        for removal in group:
+            lines = found.get(removal.native_id)
+            if lines is None:
+                outcomes.append(RemovalResult(removal.usmp_id, RemovalOutcome.ALREADY_GONE))
+            elif marker(lines, USMP_ID) != removal.usmp_id:
+                outcomes.append(RemovalResult(removal.usmp_id, RemovalOutcome.KEPT, NOT_MARKED))
+            else:
+                drop.add(removal.native_id)
+                outcomes.append(RemovalResult(removal.usmp_id, RemovalOutcome.REMOVED))
+        if drop:
+            rest = "".join(_card_text(lines) for n, lines in found.items() if n not in drop)
+            _replace(path, original, rest.encode())
+        yield from outcomes
+
+    def _remove_file(self, removal: Removal) -> RemovalResult:
+        path = self._base / removal.native_id
+        if not path.is_file():
+            return RemovalResult(removal.usmp_id, RemovalOutcome.ALREADY_GONE)
+        data = path.read_bytes()
+        if next(cards(data), None) is not None:
+            return RemovalResult(removal.usmp_id, RemovalOutcome.KEPT, NOT_EMPTY)
+        if not removal.created:
+            return RemovalResult(removal.usmp_id, RemovalOutcome.KEPT, NOT_MARKED)
+        if path.read_bytes() != data:
+            raise ConnectorError(f"{path} changed while undoing; nothing more was removed")
+        path.unlink()
+        return RemovalResult(removal.usmp_id, RemovalOutcome.REMOVED)
+
     def read_back(self, domain: str, native_ids: Sequence[str]) -> Iterator[Item]:
         wanted = set(native_ids)
         files = {n.split("#", 1)[0] for n in wanted}
-        base = self._path.parent if self.single else self._path
+        base = self._base
         for name in sorted(files):
             path = base / name
             if path.is_file():
                 for record in _read_file(path):
                     if record.item.source.native_id in wanted:
                         yield record.item
+
+
+def _card_text(lines: Sequence[Line]) -> str:
+    return "BEGIN:VCARD\r\n" + "".join(ln.text + "\r\n" for ln in lines) + "END:VCARD\r\n"
+
+
+def _replace(path: Path, expected: bytes, data: bytes) -> None:
+    """Atomically replace ``path`` with ``data``, unless it no longer holds ``expected``."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-", suffix=".vcf")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        if path.read_bytes() != expected:
+            raise ConnectorError(f"{path} changed while undoing; nothing more was removed")
+        Path(tmp).replace(path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def _write_file(pending: _PendingFile) -> None:
@@ -316,7 +361,7 @@ class VcardConnector(Connector):
             if item.domain != DOMAIN:
                 continue
             if item.type == "contact":
-                yield from _contact_losses(item)
+                yield from contact_losses(item)
             elif item.type == "address_book":
                 if item.usmp_id in present:
                     target = present[item.usmp_id]

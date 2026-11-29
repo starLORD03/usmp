@@ -359,11 +359,21 @@ class TestWriting:
             list(VcardConnector({"path": str(tmp_path)}).open_writer().write([event]))
 
     def test_values_vcard_cannot_hold_are_declared(self, tmp_path: Path) -> None:
-        card = contact_item("s", "1", {"uid": "u", "urls": [{"uri": "https://x/a\\nb"}]})
+        card = contact_item("s", "1", {"uid": "u", "urls": [{"uri": "https://x/a\rb"}]})
         connector = VcardConnector({"path": str(tmp_path)})
         assert [x.field for x in connector.expected_losses([card])] == ["urls"]
         (result,) = connector.open_writer().write([card])
         assert [x.field for x in result.losses] == ["urls"]
+
+    def test_links_keep_backslashes_and_commas(self, tmp_path: Path) -> None:
+        uri = "https://x/a\\nb?q=1,2;3"
+        card = contact_item("s", "1", {"uid": "u", "urls": [{"uri": uri}]})
+        connector = VcardConnector({"path": str(tmp_path)})
+
+        assert list(connector.expected_losses([card])) == []
+        list(connector.open_writer().write([card]))
+        [back] = [r.item for r in read(tmp_path / "Contacts.vcf") if r.item.type == "contact"]
+        assert back.payload["urls"] == [{"uri": uri}]
 
 
 # --- Round trips -------------------------------------------------------------------------------
@@ -532,3 +542,73 @@ def test_cli_refuses_dates_for_contacts(tmp_path: Path) -> None:
     assert result.exit_code != 0
     assert "contacts have no dates" in result.output
     assert not (tmp_path / "v").exists()
+
+
+# --- Undo --------------------------------------------------------------------------------------
+
+
+def _migrated(tmp_path: Path, count: int = 5) -> tuple[Path, Path]:
+    target = tmp_path / "out"
+    bundle = tmp_path / "a.usmp"
+    source = MemoryConnector({"domain": "contacts"}, items=contacts_items(count))
+    result = migrate(source, VcardConnector({"path": str(target)}), bundle_path=bundle)
+    assert result.report is not None and result.report.ok
+    return target, bundle
+
+
+def test_undo_removes_the_cards_and_the_file_it_wrote(tmp_path: Path) -> None:
+    from usmp.core.undo import undo
+
+    target, bundle = _migrated(tmp_path)
+
+    result = undo(VcardConnector({"path": str(target)}), bundle_path=bundle)
+
+    assert result.report is not None
+    assert {i.outcome.value for i in result.report.items} == {"removed"}
+    assert list(target.glob("*.vcf")) == []
+
+
+def test_undo_keeps_cards_added_or_changed_since(tmp_path: Path) -> None:
+    from usmp.core.undo import undo
+
+    target, bundle = _migrated(tmp_path)
+    [path] = target.glob("*.vcf")
+    text = path.read_bytes().decode()
+    first = text.index("END:VCARD\r\n") + len("END:VCARD\r\n")
+    # The user changes the first card's name and adds a card of their own.
+    edited = text[:first].replace("FN:", "FN:Changed ", 1) + text[first:]
+    mine = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:mine\r\nFN:Mine\r\nEND:VCARD\r\n"
+    path.write_bytes((edited + mine).encode())
+
+    result = undo(VcardConnector({"path": str(target)}), bundle_path=bundle)
+
+    assert result.report is not None
+    outcomes = [i.outcome.value for i in result.report.items]
+    assert outcomes.count("removed") == 4
+    assert outcomes.count("kept") == 2  # the changed card, and the file that still holds cards
+    left = [r.item.payload["uid"] for r in read(path) if r.item.type == "contact"]
+    assert len(left) == 2 and "mine" in left
+
+
+def test_remove_checks_the_mark_and_that_the_file_is_unchanged(tmp_path: Path) -> None:
+    from usmp.sdk.connector import Removal
+
+    target, _ = _migrated(tmp_path, 2)
+    [path] = target.glob("*.vcf")
+    writer = VcardConnector({"path": str(target)}).open_writer()
+    contact = next(r.item for r in read(path) if r.item.type == "contact")
+    native = contact.source.native_id
+    wrong = Removal("usmp:00000000-0000-0000-0000-000000000000", native, "contact")
+    gone = Removal(wrong.usmp_id, f"{path.name}#nobody", "contact")
+    not_ours = Removal(wrong.usmp_id, path.name, "address_book", created=False)
+
+    outcomes = list(writer.remove("contacts", [wrong, gone, not_ours]))
+
+    assert [(o.outcome.value, o.reason) for o in outcomes] == [
+        ("kept", "it no longer carries USMP's mark"),
+        ("already_gone", None),
+        ("kept", "it still holds contacts"),
+    ]
+    other_domain = list(writer.remove("calendar", [wrong]))
+
+    assert other_domain == []

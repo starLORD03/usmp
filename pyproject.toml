@@ -44,6 +44,7 @@ usmp = "usmp.cli.app:main"
 [project.entry-points."usmp.connectors"]
 google = "usmp.connectors.gcal:GoogleCalendarConnector"
 caldav = "usmp.connectors.caldav:CalDavConnector"
+carddav = "usmp.connectors.carddav:CardDavConnector"
 ics = "usmp.connectors.ics:IcsConnector"
 vcard = "usmp.connectors.vcard:VcardConnector"
 jsondir = "usmp.connectors.jsondir:JsonDirConnector"

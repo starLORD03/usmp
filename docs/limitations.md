@@ -13,10 +13,9 @@ collects those cases, plus what USMP doesn't do yet, so you can decide before yo
 
 | Not yet | Status |
 |---|---|
-| Contacts from iCloud, Nextcloud or Google directly | Contacts work with `.vcf` files today ([guide](guides/contacts-vcard.md)). CardDAV and Google Contacts connectors are next in [Phase 4](plan/ROADMAP.md) |
+| Google Contacts directly | Contacts work with `.vcf` files ([guide](guides/contacts-vcard.md)) and iCloud, Nextcloud and Fastmail ([guide](guides/contacts-carddav.md)). Google Contacts is next in [Phase 4](plan/ROADMAP.md); until then, export a `.vcf` from Google |
 | Tasks, reminders lists, notes | Tasks are [Phase 4](plan/ROADMAP.md). Tasks (`VTODO`) inside a `.ics` file are reported, not copied |
 | Outlook / Microsoft 365 | Planned in Phase 3 |
-| Undo into `.vcf` files | `usmp undo` works for calendars (Google, CalDAV, `.ics`); undoing a contacts migration into `.vcf` files is not supported yet |
 | Ongoing sync | USMP copies once. Running the same migration again adds only new events and never duplicates, but changes and deletions in the source after the first run are not copied |
 | Installers | Install with `pipx` for now; Homebrew and standalone downloads are planned |
 | Graphical app | Command line only. A local web interface is [Phase 5](plan/ROADMAP.md) |
@@ -101,6 +100,16 @@ contact exactly as written and is written back into vCard files. Declared:
 Each `.vcf` file is one address book. A folder of one-card-per-file exports becomes one address
 book per card, so combine them into one file first.
 
+## Contacts on iCloud, Nextcloud and Fastmail
+
+Everything above for `.vcf` files applies; the cards are the same. Declared:
+
+| Not kept | Why |
+|---|---|
+| Address book names and descriptions, going into iCloud | iCloud has one address book and cannot make another: everything is merged into it |
+| An address book name that is already taken | A new one is made as `Work (2)` |
+| Name and description, with `addressbook=` | Merging keeps the existing address book's own |
+
 ## Warnings about your data
 
 These are not losses. USMP points them out in the preview and changes nothing:
@@ -117,6 +126,7 @@ These are not losses. USMP points them out in the preview and changes nothing:
 |---|---|
 | `.ics` → Google Calendar, 1,000 events (recurring series, exceptions, many time zones), real account | 0 mismatch, 0 missing, 0 declared losses |
 | `.ics` ↔ CalDAV (Radicale), on every code change | 0 mismatch, 0 missing |
+| `.vcf` ↔ CardDAV (Radicale), 1,000 synthetic contacts with groups and photos, on every code change | 0 mismatch, 0 missing, 0 declared losses |
 | iCloud and Nextcloud, real accounts | In progress |
 | `.vcf` → `.vcf` and JSON, 1,000 synthetic contacts and Apple, Google, Outlook and vCard 4.0 exports, on every code change | 0 mismatch, 0 missing, 0 declared losses for the synthetic contacts |
 
