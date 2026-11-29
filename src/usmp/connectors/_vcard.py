@@ -23,8 +23,17 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from usmp.core.models import CapabilityManifest, DomainCapability, LossReason, TypeCapability
-from usmp.domains.contacts import Contact
+from usmp.core.models import (
+    CapabilityManifest,
+    DomainCapability,
+    Item,
+    LossReason,
+    LossRecord,
+    Severity,
+    TypeCapability,
+)
+from usmp.domains.contacts import Contact, contact_item
+from usmp.sdk.connector import ConnectorError, ExportRecord
 
 FORMAT = "vcard"
 """Key of this format's entry in ``provider_data``: properties the model has no field for."""
@@ -401,6 +410,61 @@ def generated_uid(lines: Sequence[Line]) -> str:
     return str(uuid.uuid5(_UID_NAMESPACE, digest))
 
 
+def contact_record(
+    connector: str,
+    native_id: str,
+    lines: Sequence[Line],
+    *,
+    parent: str,
+    where: str,
+    generated: str | None = None,
+) -> ExportRecord:
+    """The export record for one card: the contact, what it could not hold, and the original.
+
+    ``generated`` is the UID made up for a card that had none (see :func:`generated_uid`).
+    """
+    losses = Losses()
+    payload = contact_payload(lines, losses)
+    if generated:
+        payload["uid"] = generated
+        losses.lose("uid", "card had no UID; one was generated from its contents")
+    try:
+        item = contact_item(connector, native_id, payload, parent=parent)
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        raise ConnectorError(
+            f"{where}: card {payload.get('uid')} cannot be represented: "
+            f"{'.'.join(map(str, first['loc']))}: {first['msg']}"
+        ) from exc
+    records = [
+        LossRecord(
+            usmp_id=item.usmp_id,
+            field=f,
+            reason=r,
+            severity=Severity.INFO if f == "uid" else Severity.WARNING,
+            stage="export",
+            detail=d,
+        )
+        for f, r, d in losses.items
+    ]
+    text = "BEGIN:VCARD\r\n" + "".join(ln.text + "\r\n" for ln in lines) + "END:VCARD\r\n"
+    return ExportRecord(item=item, losses=records, raw=text.encode(), raw_name=raw_name(native_id))
+
+
+def card_uid(lines: Sequence[Line]) -> str | None:
+    """The card's UID, or ``None`` if it has none."""
+    return next((ln.value.strip() for ln in lines if ln.name == "UID" and ln.value.strip()), None)
+
+
+def contact_losses(item: Item) -> tuple[LossRecord, ...]:
+    """What writing contact ``item`` as a vCard changes (declared before migrating)."""
+    return tuple(
+        LossRecord(usmp_id=item.usmp_id, field=f, reason=LossReason.VALUE_CONVERTED,
+                   stage="import", detail="vCard cannot store this value exactly")
+        for f in unstorable_fields(item.payload)
+    )  # fmt: skip
+
+
 def marker(lines: Sequence[Line], name: str) -> str | None:
     for line in lines:
         if line.name == name and USMP_ID_PATTERN.fullmatch(line.value.strip()):
@@ -498,7 +562,7 @@ def card_lines(payload: Mapping[str, Any], markers: Mapping[str, str] | None = N
             elif prop == "ADR":
                 value = ";".join(escape(entry.get(p, "")) for p in _ADR_PARTS)
             else:
-                value = entry["uri"]
+                value = escape(entry["uri"])  # text escaping, as Apple writes it
             lines.append(f"{prefix}{prop}{params}:{value}")
             lines += label_lines
     if "birthday" in payload:
@@ -545,8 +609,11 @@ def unstorable_fields(payload: Mapping[str, Any]) -> list[str]:
     return sorted(k for k in {*payload, *result} if result.get(k) != payload.get(k))
 
 
-def contacts_capabilities(connector: str, display_name: str) -> CapabilityManifest:
-    """Every contact field; an address book's name only (vCard files have nowhere for more)."""
+def contacts_capabilities(
+    connector: str, display_name: str, book_fields: Sequence[str] = ("name",)
+) -> CapabilityManifest:
+    """Every contact field; by default an address book's name only (vCard files have nowhere for
+    more)."""
     return CapabilityManifest(
         connector=connector,
         display_name=display_name,
@@ -557,7 +624,9 @@ def contacts_capabilities(connector: str, display_name: str) -> CapabilityManife
                 schema_version=1,
                 types=[
                     TypeCapability(
-                        type="address_book", read_fields=["name"], write_fields=["name"]
+                        type="address_book",
+                        read_fields=list(book_fields),
+                        write_fields=list(book_fields),
                     ),
                     TypeCapability(
                         type="contact", read_fields=CONTACTS_FIELDS, write_fields=CONTACTS_FIELDS

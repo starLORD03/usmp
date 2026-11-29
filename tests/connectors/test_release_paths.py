@@ -1,7 +1,8 @@
 """Release test (Phase 2 exit criterion): a 1,000-event calendar along every supported path.
 
 Each path must end with 0 mismatched and 0 missing items. Google runs against the simulated API
-and CalDAV against a real Radicale server. Real iCloud and Nextcloud accounts are checked by hand
+and CalDAV against a real Radicale server. The 1,000-contact address book takes the CardDAV paths
+the same way. Real iCloud and Nextcloud accounts are checked by hand
 (see the guides).
 """
 
@@ -17,12 +18,14 @@ import pytest
 from tests.connectors.fake_google import NO_WAIT, FakeGoogle
 from usmp.connectors import gcal
 from usmp.connectors.caldav import CalDavConnector
+from usmp.connectors.carddav import CardDavConnector
 from usmp.connectors.gcal import GoogleCalendarConnector
 from usmp.connectors.ics import IcsConnector
 from usmp.connectors.memory import MemoryConnector
+from usmp.connectors.vcard import VcardConnector
 from usmp.core.engine import MigrationResult, migrate
 from usmp.sdk.connector import Connector
-from usmp.testing import synthetic
+from usmp.testing import synthetic, synthetic_contacts
 
 # CI runs the full 1,000 in its own job; everyday runs use a smaller calendar.
 EVENTS = int(os.environ.get("USMP_RELEASE_EVENTS", "200"))
@@ -117,6 +120,24 @@ def test_google_to_ics_file(tmp_path: Path, google: FakeGoogle) -> None:
 
     assert result.report is not None
     assert result.report.summary.verified_with_declared_loss == 0, "iCalendar keeps everything"
+
+
+def test_vcf_file_to_carddav_and_back(
+    tmp_path: Path, radicale: tuple[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(PASSWORD_ENV, "test")
+    url, _ = radicale
+    user = f"release-{os.urandom(4).hex()}"
+    carddav = CardDavConnector({"url": url, "username": user, "password_env": PASSWORD_ENV})
+    path = tmp_path / "test-contacts.vcf"
+    synthetic_contacts.main([str(path), "--contacts", str(EVENTS)])
+
+    there = run(VcardConnector({"path": str(path)}), carddav, tmp_path, "vcf-carddav")
+    back = run(carddav, VcardConnector({"path": str(tmp_path / "back")}), tmp_path, "carddav-vcf")
+
+    for result in (there, back):
+        assert result.report is not None
+        assert result.report.summary.verified_with_declared_loss == 0, "vCard keeps everything"
 
 
 def test_generator_will_not_overwrite_a_file(tmp_path: Path) -> None:

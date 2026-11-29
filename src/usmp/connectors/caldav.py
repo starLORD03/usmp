@@ -17,9 +17,9 @@ import contextlib
 import hashlib
 import ipaddress
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
-from typing import Any, ClassVar
+from typing import Any, ClassVar, TypeVar
 from urllib.parse import unquote, urlparse
 
 from caldav.davclient import DAVClient
@@ -88,8 +88,11 @@ def _is_loopback(host: str | None) -> bool:
         return False
 
 
+_Job = TypeVar("_Job")
+
+
 @contextlib.contextmanager
-def _errors(action: str) -> Iterator[None]:
+def _errors(action: str, protocol: str = "CalDAV") -> Iterator[None]:
     """Turn library and network errors into messages a user can act on."""
     try:
         yield
@@ -103,7 +106,7 @@ def _errors(action: str) -> Iterator[None]:
     except caldav_error.NotFoundError as exc:
         raise ConnectorError(f"not found while {action}: check the URL") from exc
     except (caldav_error.DAVError, OSError) as exc:
-        raise ConnectorError(f"CalDAV error while {action}: {exc}") from exc
+        raise ConnectorError(f"{protocol} error while {action}: {exc}") from exc
 
 
 class _RetryingClient(DAVClient):
@@ -115,6 +118,7 @@ class _RetryingClient(DAVClient):
     """
 
     policy: ClassVar[RetryPolicy | None] = None  # None: the SDK default
+    protocol: ClassVar[str] = "CalDAV"
 
     def request(self, url: str, method: str = "GET", *args: Any, **kwargs: Any) -> Any:
         repeatable = method.upper() in _REPEATABLE
@@ -135,7 +139,7 @@ class _RetryingClient(DAVClient):
                 raise TransientError(f"server error (HTTP {response.status})", retry_after=wait)
             return response
 
-        return retrying(attempt, what=f"the CalDAV {method} request", policy=self.policy)
+        return retrying(attempt, what=f"the {self.protocol} {method} request", policy=self.policy)
 
 
 class _ReadOnlyClient(_RetryingClient):
@@ -145,6 +149,43 @@ class _ReadOnlyClient(_RetryingClient):
         if method.upper() not in _SAFE_METHODS:
             raise ConnectorError(f"blocked a {method} request: this source is read-only")
         return super().request(url, method, *args, **kwargs)
+
+
+def store_parallel(
+    jobs: Sequence[_Job],
+    store: Callable[[_Job], list[WriteResult]],
+    workers: int,
+    name: str,
+) -> Iterator[WriteResult]:
+    """Run ``store`` on each job with up to ``workers`` at a time, yielding results as they come.
+
+    After a failure no new jobs start; jobs already under way finish and are reported before the
+    error is raised.
+    """
+    if workers <= 1 or len(jobs) < 2:
+        for job in jobs:
+            yield from store(job)
+        return
+    pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix=f"usmp-{name}")
+    try:
+        futures: list[Future[list[WriteResult]]] = [pool.submit(store, j) for j in jobs]
+        failure: ConnectorError | None = None
+        for future in as_completed(futures):
+            if future.cancelled():  # pragma: no cover - as_completed skips cancelled ones
+                continue
+            try:
+                results = future.result()
+            except ConnectorError as exc:
+                if failure is None:
+                    failure = exc
+                    for other in futures:
+                        other.cancel()
+                continue
+            yield from results
+        if failure is not None:
+            raise failure
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
 
 
 def _calendar_payload(cal: Any) -> dict[str, Any]:
@@ -421,35 +462,8 @@ class _CalDavWriter(Writer):
     def _store_parallel(
         self, jobs: Sequence[tuple[Any, str, Sequence[Item]]]
     ) -> Iterator[WriteResult]:
-        """Save resources in new calendars with up to ``workers`` requests at a time.
-
-        Each result is yielded once its resource is stored. After a failure no new saves start;
-        saves already under way finish and are reported before the error is raised.
-        """
-        if self._workers <= 1 or len(jobs) < 2:
-            for job in jobs:
-                yield from self._store(*job)
-            return
-        pool = ThreadPoolExecutor(max_workers=self._workers, thread_name_prefix="usmp-caldav")
-        try:
-            futures: list[Future[list[WriteResult]]] = [pool.submit(self._store, *j) for j in jobs]
-            failure: ConnectorError | None = None
-            for future in as_completed(futures):
-                if future.cancelled():  # pragma: no cover - as_completed skips cancelled ones
-                    continue
-                try:
-                    results = future.result()
-                except ConnectorError as exc:
-                    if failure is None:
-                        failure = exc
-                        for other in futures:
-                            other.cancel()
-                    continue
-                yield from results
-            if failure is not None:
-                raise failure
-        finally:
-            pool.shutdown(wait=True, cancel_futures=True)
+        """Save resources in new calendars with up to ``workers`` requests at a time."""
+        yield from store_parallel(jobs, lambda job: self._store(*job), self._workers, NAME)
 
     def _apply_properties(self, cal: Any, item: Item) -> list[LossRecord]:
         losses = []
@@ -604,10 +618,10 @@ class CalDavConnector(Connector):
         return calendar_capabilities(NAME, self.display_name)
 
     def _password(self) -> str:
-        password = credentials.get_secret(NAME, self.account, self.config.get("password_env"))
+        password = credentials.get_secret(self.name, self.account, self.config.get("password_env"))
         if not password:
             raise ConnectorError(
-                f"no password for {self.account}: run `usmp auth set caldav {self.account}` "
+                f"no password for {self.account}: run `usmp auth set {self.name} {self.account}` "
                 "or set password_env to an environment variable holding it"
             )
         return password
