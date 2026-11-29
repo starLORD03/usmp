@@ -609,4 +609,6 @@ def test_remove_checks_the_mark_and_that_the_file_is_unchanged(tmp_path: Path) -
         ("already_gone", None),
         ("kept", "it still holds contacts"),
     ]
-    assert list(writer.remove("calendar", [wrong])) == []
+    other_domain = list(writer.remove("calendar", [wrong]))
+
+    assert other_domain == []
