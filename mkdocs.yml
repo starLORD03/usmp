@@ -41,6 +41,7 @@ nav:
       - guides/caldav.md
       - guides/google.md
       - guides/writing-a-connector.md
+  - Limitations: limitations.md
   - Roadmap: plan/ROADMAP.md
   - Decisions (ADRs):
       - adr/0001-open-protocol-first.md
