@@ -98,7 +98,7 @@ def test_private_progress_record_drops_loss_details(tmp_path: Path) -> None:
         target_config={},
         private=True,
     ) as log:
-        log.record(WriteResult(item.usmp_id, "n1", (loss,)))
+        log.record(WriteResult(item.usmp_id, "n1", (loss,)), already_present=False)
 
     record = read_progress(tmp_path / "b.usmp")
     assert record is not None

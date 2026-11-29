@@ -22,11 +22,15 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from usmp.connectors._ical import (
+    NOT_EMPTY,
+    NOT_MARKED,
+    SHARED_SERIES,
     Converter,
     drop_backwards_end,
     event_payload,
     local_time,
     notes_with_conferences,
+    notes_without_conferences,
     parse_vcalendar,
     resolve_zone,
 )
@@ -46,6 +50,9 @@ from usmp.sdk.connector import (
     ConnectorError,
     ExportRecord,
     Reader,
+    Removal,
+    RemovalOutcome,
+    RemovalResult,
     Writer,
     WriteResult,
 )
@@ -101,7 +108,12 @@ _GUEST_KEY = "usmp_added_guest"
 # Google adds the names of booked rooms to an event's location; the location as written is kept
 # here so readers can restore it (unless someone has edited the location since).
 _LOCATION_KEY = "usmp_location"
-_MARKERS = (_USMP_KEY, _GUEST_KEY, _LOCATION_KEY)
+# Meeting links Google cannot attach (Zoom, Teams, …) go into the notes, and rooms become resources;
+# the originals are kept here so readers return them exactly.
+_CONFERENCES_KEY = "usmp_conferences"
+_ROOMS_KEY = "usmp_rooms"
+_MARKER_LIMIT = 1024  # Google's limit on one extended property value
+_MARKERS = (_USMP_KEY, _GUEST_KEY, _LOCATION_KEY, _CONFERENCES_KEY, _ROOMS_KEY)
 _ENTRY_FEATURES = {"video": ["video"], "phone": ["phone"], "sip": ["audio"]}
 
 
@@ -159,11 +171,14 @@ class _Api:
         params: Mapping[str, Any] | None = None,
         body: Any = None,
         recover: Callable[[], Any] | None = None,
+        headers: Mapping[str, str] | None = None,
+        statuses: frozenset[int] = frozenset(),
     ) -> Any:
         """Send one request, retrying rate limits, busy servers and dropped connections.
 
         ``recover`` looks for the result of an earlier try of a create whose answer never
-        arrived. Without it, a create is only retried when Google said it did nothing.
+        arrived. Without it, a create is only retried when Google said it did nothing. An answer
+        whose status is in ``statuses`` is returned as that number instead of raising an error.
         """
         if self._read_only and method != "GET":
             raise ConnectorError(f"blocked a {method} request: this source is read-only")
@@ -173,7 +188,9 @@ class _Api:
 
         def attempt() -> Any:
             try:
-                response = self._session.request(method, url, params=params, json=body, timeout=60)
+                response = self._session.request(
+                    method, url, params=params, json=body, headers=headers, timeout=60
+                )
             except OSError as exc:
                 return self._unclear(f"cannot reach Google Calendar: {exc}", None, unclear,
                                      repeatable or recover is not None)  # fmt: skip
@@ -188,6 +205,8 @@ class _Api:
             if status in _UNCLEAR_STATUS:
                 return self._unclear(f"Google Calendar error {status}", wait, unclear,
                                      repeatable or recover is not None, text)  # fmt: skip
+            if status in statuses:
+                return status
             if status == 409 and unclear and recover is not None:
                 found = recover()
                 if found is not None:
@@ -316,7 +335,9 @@ class _EventConverter:
                 "name": organizer.get("displayName"),
             }
         attendees = []
-        added = ((ev.get("extendedProperties") or {}).get("private") or {}).get(_GUEST_KEY)
+        marks = (ev.get("extendedProperties") or {}).get("private") or {}
+        added = marks.get(_GUEST_KEY)
+        rooms = set(str(marks.get(_ROOMS_KEY) or "").split(",")) - {""}
         for att in ev.get("attendees", []):
             if added and att.get("email") == added:
                 continue
@@ -326,7 +347,8 @@ class _EventConverter:
             attendees.append(
                 {
                     "email": att["email"],
-                    "kind": "resource" if att.get("resource") else "individual",
+                    "kind": ("room" if att["email"] in rooms else "resource")
+                    if att.get("resource") else "individual",
                     "name": att.get("displayName"),
                     "role": "optional" if att.get("optional") else "required",
                     "status": {"needsAction": "needs_action", "accepted": "accepted",
@@ -352,6 +374,14 @@ class _EventConverter:
             for a in ev.get("attachments", []) if a.get("fileUrl")
         ]  # fmt: skip
         payload["conferences"] = _conferences(ev)
+        private = (ev.get("extendedProperties") or {}).get("private") or {}
+        kept = _json_list(private.get(_CONFERENCES_KEY))
+        if kept is not None:
+            payload["conferences"] = kept
+            notes = notes_without_conferences(payload.get("description"), kept)
+            payload.pop("description", None)
+            if notes:
+                payload["description"] = notes
         google = {k: v for k, v in ev.items() if k not in _MAPPED}
         _drop_marker(google)
         if google.get("eventType") == "default":
@@ -364,6 +394,17 @@ def _marker(ev: Mapping[str, Any]) -> str | None:
     """The ``usmp_id`` a USMP run stored on this event, if any."""
     value = ((ev.get("extendedProperties") or {}).get("private") or {}).get(_USMP_KEY)
     return str(value) if value else None
+
+
+def _json_list(value: object) -> list[Any] | None:
+    """A JSON list USMP stored in an extended property, or ``None`` if absent or damaged."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = json.loads(value)
+    except ValueError:
+        return None
+    return parsed if isinstance(parsed, list) else None
 
 
 def _written_location(ev: Mapping[str, Any]) -> str | None:
@@ -506,6 +547,10 @@ def _ical_time(value: str) -> str:
     return value.replace("-", "").replace(":", "")
 
 
+_LINKS_IN_NOTES = "join links were added to the event notes"
+_ROOMS_AS_RESOURCES = "Google stores rooms as resources"
+
+
 def _google_event(payload: Mapping[str, Any]) -> tuple[dict[str, Any], list[tuple[str, str]]]:
     """Google event resource for ``payload`` and ``(field, detail)`` for anything changed."""
     changed: list[tuple[str, str]] = []
@@ -552,7 +597,7 @@ def _google_event(payload: Mapping[str, Any]) -> tuple[dict[str, Any], list[tupl
         if kind in ("group", "unknown"):
             changed.append(("attendees", f"{att['email']}: Google has no {kind} attendees"))
         elif kind == "room":
-            changed.append(("attendees", f"{att['email']}: Google stores rooms as resources"))
+            changed.append(("attendees", f"{att['email']}: {_ROOMS_AS_RESOURCES}"))
         role = att.get("role", "required")
         if role in _ROLE_LOSS:
             changed.append(("attendees", f"{att['email']}: Google has no {role} role"))
@@ -581,7 +626,30 @@ def _google_event(payload: Mapping[str, Any]) -> tuple[dict[str, Any], list[tupl
         overrides = overrides[:5]
     ev["reminders"] = {"useDefault": False, "overrides": overrides}
     changed += _restore_provider_data(payload, ev)
-    return ev, changed
+    return ev, _keep_originals(payload, ev, changed)
+
+
+def _keep_originals(
+    payload: Mapping[str, Any], ev: dict[str, Any], changed: list[tuple[str, str]]
+) -> list[tuple[str, str]]:
+    """Store what Google changes (links in the notes, rooms as resources) so it reads back exactly.
+
+    Only when it fits in one extended property; otherwise the change stays declared.
+    """
+    marks: dict[str, str] = {}
+    if any(f == "conferences" for f, _ in changed):
+        value = json.dumps(payload["conferences"], separators=(",", ":"), ensure_ascii=False)
+        if len(value) <= _MARKER_LIMIT:
+            marks[_CONFERENCES_KEY] = value
+            changed = [(f, d) for f, d in changed if d != _LINKS_IN_NOTES]
+    rooms = [a["email"] for a in payload.get("attendees", []) if a.get("kind") == "room"]
+    if rooms and len(value := ",".join(rooms)) <= _MARKER_LIMIT:
+        marks[_ROOMS_KEY] = value
+        changed = [(f, d) for f, d in changed if not d.endswith(_ROOMS_AS_RESOURCES)]
+    if marks:
+        props = ev.setdefault("extendedProperties", {})
+        props["private"] = {**props.get("private", {}), **marks}
+    return changed
 
 
 def _restore_provider_data(payload: Mapping[str, Any], ev: dict[str, Any]) -> list[tuple[str, str]]:
@@ -611,9 +679,9 @@ def _restore_provider_data(payload: Mapping[str, Any], ev: dict[str, Any]) -> li
         notes = notes_with_conferences(payload.get("description"), conferences)
         if notes is not None:
             ev["description"] = notes
-        changed.append(("conferences", "join links were added to the event notes"))
+        changed.append(("conferences", _LINKS_IN_NOTES))
         if notes != payload.get("description"):
-            changed.append(("description", "join links were added to the event notes"))
+            changed.append(("description", _LINKS_IN_NOTES))
     return changed
 
 
@@ -751,18 +819,9 @@ class _GoogleWriter(Writer):
                 cal_id, name = merged, self._only or ""
             else:
                 cal_id, name = self._create_calendar(existing, item.payload)
-            losses = []
-            if name != item.payload["name"]:
-                losses.append(_import_loss(item, "name", f"stored as {name!r}", Severity.INFO))
-            if merged is not None:
-                # Merging never changes the existing calendar's own settings.
-                losses += [
-                    _import_loss(item, key, f"merged into the existing calendar {name!r}")
-                    for key in ("description", "color", "time_zone")
-                    if key in item.payload
-                ]
+            losses = _calendar_losses(item, name, merged=merged is not None)
             by_source[item.usmp_id] = cal_id
-            yield WriteResult(item.usmp_id, cal_id, tuple(losses))
+            yield WriteResult(item.usmp_id, cal_id, tuple(losses), created=merged is None)
 
         masters = self._masters
         ordered = sorted(
@@ -816,6 +875,83 @@ class _GoogleWriter(Writer):
             losses = [_import_loss(item, f, d) for f, d in changed]
             yield WriteResult(item.usmp_id, f"{cal_id}/{saved['id']}", tuple(losses))
 
+    def remove(self, domain: str, removals: Sequence[Removal]) -> Iterator[RemovalResult]:
+        if domain != "calendar":
+            return
+        checked: dict[str, tuple[str, dict[str, Any]]] = {}  # usmp_id -> (calendar, event)
+        for removal in removals:
+            if removal.type != "event":
+                continue
+            cal_id, event_id = removal.native_id.split("/", 1)
+            ev = self._api.call("GET", f"{_events_path(cal_id)}/{quote(event_id, safe='')}",
+                                statuses=_GONE)  # fmt: skip
+            if _deleted(ev):
+                yield RemovalResult(removal.usmp_id, RemovalOutcome.ALREADY_GONE)
+            elif _marker(ev) != removal.usmp_id:
+                yield RemovalResult(removal.usmp_id, RemovalOutcome.KEPT, NOT_MARKED)
+            else:
+                checked[removal.usmp_id] = (cal_id, ev)
+        done: set[str] = set()
+        for usmp_id, (cal_id, ev) in checked.items():
+            if "recurringEventId" not in ev:
+                for result in self._remove_series(cal_id, ev, usmp_id, set(checked)):
+                    done.add(result.usmp_id)
+                    yield result
+        for usmp_id in checked:
+            if usmp_id not in done:  # a changed occurrence of a series that stays
+                yield RemovalResult(usmp_id, RemovalOutcome.KEPT, SHARED_SERIES)
+        for removal in removals:
+            if removal.type == "calendar":
+                yield self._remove_calendar(removal)
+
+    def _remove_series(
+        self, cal_id: str, master: dict[str, Any], usmp_id: str, removable: set[str]
+    ) -> Iterator[RemovalResult]:
+        """Delete an event with its changed occurrences, if USMP wrote all of them."""
+        params = {"iCalUID": master.get("iCalUID"), "showDeleted": "false"}
+        parts = [
+            ev for ev in self._api.pages(_events_path(cal_id), params)
+            if ev.get("recurringEventId") == master["id"] and ev.get("status") != "cancelled"
+        ]  # fmt: skip
+        markers = {_marker(ev) for ev in parts}
+        group = [usmp_id, *sorted(m for m in markers if m)]
+        if not markers <= removable:
+            for member in group:
+                if member in removable:
+                    yield RemovalResult(member, RemovalOutcome.KEPT, SHARED_SERIES)
+            return
+        path = f"{_events_path(cal_id)}/{quote(master['id'], safe='')}"
+        status = self._api.call(
+            "DELETE",
+            path,
+            headers={"If-Match": master["etag"]} if master.get("etag") else None,
+            statuses=_GONE | {412},
+        )
+        # A retried delete whose first try went through also fails its If-Match.
+        if status == 412 and not _deleted(self._api.call("GET", path, statuses=_GONE)):
+            for member in group:
+                yield RemovalResult(member, RemovalOutcome.KEPT, "it changed while undoing")
+            return
+        for member in group:
+            yield RemovalResult(member, RemovalOutcome.REMOVED)
+
+    def _remove_calendar(self, removal: Removal) -> RemovalResult:
+        if not removal.created:
+            return RemovalResult(
+                removal.usmp_id, RemovalOutcome.KEPT, "the migration did not create this calendar"
+            )
+        cal_id = removal.native_id
+        found = self._api.call("GET", _events_path(cal_id),
+                               params={"maxResults": 1, "showDeleted": "false"},
+                               statuses=_GONE)  # fmt: skip
+        if isinstance(found, int):
+            return RemovalResult(removal.usmp_id, RemovalOutcome.ALREADY_GONE)
+        if found.get("items"):
+            return RemovalResult(removal.usmp_id, RemovalOutcome.KEPT, NOT_EMPTY)
+        status = self._api.call("DELETE", f"/calendars/{quote(cal_id, safe='')}", statuses=_GONE)
+        outcome = RemovalOutcome.ALREADY_GONE if status in _GONE else RemovalOutcome.REMOVED
+        return RemovalResult(removal.usmp_id, outcome)
+
     def _finder(self, cal_id: str, uid: str, usmp_id: str) -> Callable[[], Any]:
         """Find the series this run imported, if a try whose answer was lost stored it."""
 
@@ -843,6 +979,32 @@ class _GoogleWriter(Writer):
             for record in _records_for_calendar(self._api, entry):
                 if record.item.source.native_id in wanted:
                     yield record.item
+
+
+_GONE = frozenset({404, 410})
+
+
+def _deleted(event: Any) -> bool:
+    return isinstance(event, int) or event.get("status") == "cancelled"
+
+
+def _events_path(cal_id: str) -> str:
+    return f"/calendars/{quote(cal_id, safe='')}/events"
+
+
+def _calendar_losses(item: Item, name: str, *, merged: bool) -> list[LossRecord]:
+    """What storing calendar ``item`` as the calendar ``name`` changes."""
+    losses = []
+    if name != item.payload["name"]:
+        losses.append(_import_loss(item, "name", f"stored as {name!r}", Severity.INFO))
+    if merged:
+        # Merging never changes the existing calendar's own settings.
+        losses += [
+            _import_loss(item, key, f"merged into the existing calendar {name!r}")
+            for key in ("description", "color", "time_zone")
+            if key in item.payload
+        ]
+    return losses
 
 
 def _import_loss(
@@ -935,6 +1097,15 @@ class GoogleCalendarConnector(Connector):
     def open_reader(self) -> Reader:
         session = type(self).session_for(self.require("account"), False)()
         return _GoogleReader(_Api(session, read_only=True), self.config.get("calendar"))
+
+    def expected_losses(self, items: Sequence[Item]) -> Iterator[LossRecord]:
+        only = self.config.get("calendar")
+        for item in items:
+            if item.domain == "calendar" and item.type == "event":
+                for key, detail in _google_event(item.payload)[1]:
+                    yield _import_loss(item, key, detail)
+            elif item.domain == "calendar" and item.type == "calendar" and only:
+                yield from _calendar_losses(item, only, merged=True)
 
     def open_writer(self) -> Writer:
         session = type(self).session_for(self.require("account"), True)()

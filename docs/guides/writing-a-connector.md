@@ -12,6 +12,7 @@ guide walks through building one and proving it follows the rules.
 | `open_writer()` → `Writer.write(items)` | Write items and yield the provider's id for each one as soon as it is stored (any order). |
 | `Writer.already_written(items, known)` *(optional)* | Find items an earlier run already wrote, so re-runs and resumed runs write nothing twice. |
 | `Writer.read_back(domain, ids)` | Return items as the provider now stores them, so USMP can verify them. |
+| `Connector.expected_losses(items)` *(optional)* | Return, without contacting the provider, the same `LossRecord`s your writer will declare, so the preview never promises more than you keep. |
 
 Anything you can't map into the canonical model must be reported as a `LossRecord` with reason
 `unsupported_by_canonical`. USMP never lets data disappear silently.
@@ -162,3 +163,19 @@ found. When a retried create is refused as a duplicate, check whether the duplic
 before reporting a conflict (spec §8.1).
 
 In tests, give your client a `RetryPolicy(sleep=lambda _seconds: None)` so retries happen at once.
+
+## 7. Undo
+
+`usmp undo` removes what a migration created. Your writer supports it by implementing
+`remove(domain, removals)`, yielding a `RemovalResult` (`REMOVED`, `ALREADY_GONE` or `KEPT` with
+a reason) for each `Removal`. USMP only asks for items this migration wrote that still match what
+was verified, children before their containers. Your job is the last check, at the provider:
+
+* remove an item only if it still carries the marker you stored for `removal.usmp_id`, and make
+  the removal conditional (`If-Match` an ETag) where the provider allows it;
+* remove a container only if you can show USMP created it (a marker, or `removal.created`, which
+  is the `created` flag your `WriteResult` set when you made it) and it holds nothing afterwards;
+* if removing one item would take others with it (a series and its changed occurrences), remove
+  it only if all of them were asked for; otherwise keep them all.
+
+Writers without `remove` still work; `usmp undo` then explains that this target cannot be undone.

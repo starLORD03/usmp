@@ -37,7 +37,8 @@ from usmp.core.progress import (
     ProgressError,
     ProgressHeader,
     ProgressLog,
-    read_progress,
+    WrittenItem,
+    read_progress_items,
     safe_config,
 )
 from usmp.sdk.connector import Connector, ConnectorError, WriteResult
@@ -215,6 +216,10 @@ def _choose(
     return chosen, [loss for loss in losses if loss.usmp_id in kept], len(items) - len(chosen)
 
 
+def _loss_key(loss: LossRecord) -> tuple[str, str, str, str, str | None]:
+    return (loss.usmp_id, loss.field, loss.reason, loss.stage, loss.detail)
+
+
 def _differs(a: object, b: object) -> bool:
     return canonical_json(a) != canonical_json(b)
 
@@ -264,7 +269,7 @@ def _write_and_verify(
     target: Connector,
     target_caps: CapabilityManifest,
     log: ProgressLog,
-    known: Mapping[str, WriteResult],
+    known: Mapping[str, WrittenItem],
     progress: Callable[[str], None],
     started: datetime,
     advance: Callable[[int, int], None],
@@ -282,11 +287,16 @@ def _write_and_verify(
         with target.open_writer() as writer:
             progress(f"Checking what is already in {target.display_name}…")
             try:
-                for found in writer.already_written(to_write, known):
+                recorded = {usmp_id: item.result() for usmp_id, item in known.items()}
+                # Once an earlier attempt has searched the target, anything found that is not in
+                # the record was stored by that attempt just before it stopped.
+                ours = log.header.target_checked
+                for found in writer.already_written(to_write, recorded):
                     results[found.usmp_id] = found
                     present.add(found.usmp_id)
                     if found.usmp_id not in known:
-                        log.record(found)
+                        log.record(found, already_present=not ours)
+                log.mark_target_checked()
             except ConnectorError as exc:
                 # Without knowing what is there, writing could only fail or duplicate.
                 errors.append(f"cannot check what is already in the target: {exc}")
@@ -299,7 +309,7 @@ def _write_and_verify(
                 try:
                     for result in writer.write(remaining):
                         results[result.usmp_id] = result
-                        log.record(result)
+                        log.record(result, already_present=False)
                         written += 1
                         advance(written, len(remaining))
                 except ConnectorError as exc:
@@ -309,13 +319,19 @@ def _write_and_verify(
                 native_ids = [r.native_id for r in results.values()]
                 for read in writer.read_back(domain, native_ids):
                     back_by_native[read.source.native_id] = read
+                for result in results.values():
+                    back = back_by_native.get(result.native_id)
+                    if back is not None:
+                        log.verified(result.usmp_id, back.content_hash)
             except ConnectorError as exc:
                 errors.append(f"reading back failed: {exc}")
     except ConnectorError as exc:
         errors.append(f"cannot open {target.display_name} for writing: {exc}")
 
     import_losses = [loss for r in results.values() for loss in r.losses]
-    all_losses = [*preview.losses, *import_losses]
+    # Losses the preview already showed (Connector.expected_losses) are listed once.
+    shown = {_loss_key(x) for x in preview.losses}
+    all_losses = [*preview.losses, *(x for x in import_losses if _loss_key(x) not in shown)]
     lost_by_item: dict[str, set[str]] = defaultdict(set)
     for loss in all_losses:
         lost_by_item[loss.usmp_id].add(loss.field)
@@ -405,7 +421,11 @@ def migrate(
         source=source.info(),
         target=target.info(),
         counts=dict(Counter(i.type for i in items)),
-        losses=[*losses, *predict_losses(items, target_caps, domain)],
+        losses=[
+            *losses,
+            *predict_losses(items, target_caps, domain),
+            *target.expected_losses(items),
+        ],
         bundle=bundle.manifest,
         bundle_path=bundle_path,
         selection=selection,
@@ -426,6 +446,8 @@ def migrate(
         target_connector=target.name,
         target_config=target.config,
         selection=selection,
+        source_connector=source.name,
+        source_config=source.config,
         private=passphrase is not None,
     )
     with log:
@@ -457,7 +479,7 @@ def resume(
     """
     started = datetime.now(UTC)
     try:
-        record = read_progress(bundle_path)
+        record = read_progress_items(bundle_path)
         with BundleReader(bundle_path, passphrase=passphrase) as bundle:
             encrypted = bundle.encrypted
             problems = bundle.validate()
@@ -502,7 +524,11 @@ def resume(
         source=manifest.source,
         target=target.info(),
         counts=dict(Counter(i.type for i in items)),
-        losses=[*export_losses, *predict_losses(items, target_caps, domain)],
+        losses=[
+            *export_losses,
+            *predict_losses(items, target_caps, domain),
+            *target.expected_losses(items),
+        ],
         bundle=manifest,
         bundle_path=bundle_path,
         selection=selection,

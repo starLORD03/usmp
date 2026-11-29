@@ -141,6 +141,29 @@ scripts, put it in an environment variable and name it with `--passphrase-env MY
 The encrypted backup is a standard [age](https://age-encryption.org) file, so you can always
 recover it without USMP: `age -d usmp-calendar-….usmp > plain.usmp`.
 
+## Taking a migration back
+
+Changed your mind, or moved into the wrong account? Undo removes what the migration created, and
+nothing else:
+
+```console
+$ usmp undo usmp-calendar-20261128-101500.usmp --dry-run   # see what would go
+$ usmp undo usmp-calendar-20261128-101500.usmp
+```
+
+It uses the backup and the progress record next to it, and goes to the same place the migration
+went to (you're asked to confirm first). An encrypted backup asks for its passphrase (or takes
+`--passphrase-env`). It leaves alone:
+
+* events that were already in the new calendar before the migration;
+* events changed there since the migration, and events you added yourself;
+* a recurring event when one of its occurrences was changed (the whole series stays);
+* calendars that still hold anything afterwards, and calendars you merged into with "Put
+  everything into one existing calendar".
+
+The undo report lists everything that was kept and why, so you can remove it by hand if you want.
+Your old calendar is never touched, and the backup still holds every original.
+
 ## If something goes wrong
 
 | You see | What to do |
@@ -154,6 +177,7 @@ recover it without USMP: `age -d usmp-calendar-….usmp > plain.usmp`.
 | `nothing matches the selection` | No event falls in that date range or those calendars; widen it. |
 | `wrong passphrase, or the backup is damaged` | Type the passphrase you chose for this backup. It cannot be recovered if it's lost. |
 | `… would receive your password unencrypted over http://` | Use the server's `https://` address. For a server on your own network without HTTPS, add `allow_http=yes`. |
+| `no record of what this migration wrote` (undo) | The `.progress.jsonl` file next to the backup is missing. Without it USMP cannot tell its events from yours, so it removes nothing. |
 | `… kept failing; try again later` | The service stayed busy or unreachable after several tries over a few minutes. Wait a while, then run the `usmp migrate --resume …` command shown. |
 | "Migration NOT fully verified" | Open the report: it lists each event that didn't match. The backup has the originals. |
 

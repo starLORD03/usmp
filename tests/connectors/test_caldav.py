@@ -323,3 +323,21 @@ def test_plain_http_only_to_this_computer_unless_allowed(
     else:
         with pytest.raises(ConnectorError, match="unencrypted over http://"):
             conn._client(DAVClient)
+
+
+def test_preview_lists_merge_into_an_existing_calendar(
+    radicale: tuple[str, Path], tmp_path: Path
+) -> None:
+    from usmp.connectors.memory import MemoryConnector
+
+    url, _ = radicale
+    source = MemoryConnector({"domain": "calendar"}, items=sample())
+    target = connector(url, new_user(), calendar="Everything")
+
+    preview = migrate(source, target, bundle_path=tmp_path / "a", dry_run=True).preview
+    result = migrate(source, target, bundle_path=tmp_path / "b")
+
+    shown = sorted((loss.field, loss.detail) for loss in preview.losses)
+    assert ("name", "stored as 'Everything'") in shown
+    assert result.report is not None and result.report.ok, result.report
+    assert sorted((loss.field, loss.detail) for loss in result.report.losses) == shown
