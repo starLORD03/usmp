@@ -173,7 +173,9 @@ class TestOddInput:
             "junk\nBEGIN:VCARD\nVERSION:2.1\nUID:outer\nAGENT:\nBEGIN:VCARD\nUID:inner\n"
             "END:VCARD\nEND:VCARD\n"
         )
-        assert list(contacts(read(self.write(tmp_path, text)))) == ["outer"]
+        path = self.write(tmp_path, text)
+
+        assert list(contacts(read(path))) == ["outer"]
 
     def test_latin_1_files_are_read(self, tmp_path: Path) -> None:
         path = tmp_path / "old.vcf"
