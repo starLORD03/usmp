@@ -40,6 +40,7 @@ nav:
       - guides/step-by-step.md
       - guides/caldav.md
       - guides/google.md
+      - guides/contacts-vcard.md
       - guides/writing-a-connector.md
   - Limitations: limitations.md
   - Roadmap: plan/ROADMAP.md

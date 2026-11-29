@@ -1,0 +1,16 @@
+BEGIN:VCARD
+VERSION:3.0
+FN:Sam O'Brien
+N:O'Brien;Sam;;;
+NICKNAME:Sammy
+EMAIL;TYPE=INTERNET;TYPE=HOME:sam@example.com
+TEL;TYPE=CELL:+44 20 7946 0000
+ADR;TYPE=WORK:;;Hauptstraße 5;Berlin;;10115;Germany
+BDAY:1990-07-04
+X-ANNIVERSARY:2015-06-20
+item1.X-ABDATE:2001-01-01
+item1.X-ABLabel:first met
+CATEGORIES:myContacts,Family
+NOTE:Met at the conference.
+URL:https://example.com/sam
+END:VCARD

@@ -1,0 +1,43 @@
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//macOS 15.1//EN
+N:García;Zoë;Ann,Marie;Dr.;
+FN:Dr. Zoë García
+ORG:Acme\, Inc.;R&D
+TITLE:Engineer
+item1.EMAIL;type=INTERNET;type=pref:zoe@example.com
+item1.X-ABLabel:_$!<Other>!$_
+EMAIL;type=INTERNET;type=WORK:zoe@work.example.com
+TEL;type=CELL;type=VOICE;type=pref:+1 555 0100
+item2.ADR;type=HOME;type=pref:;;1 Main St\nApt 2;Springfield;IL;62701;USA
+item2.X-ABADR:us
+item3.URL;type=pref:http\://example.com/zoe
+item3.X-ABLabel:_$!<HomePage>!$_
+IMPP;X-SERVICE-TYPE=Skype;type=HOME;type=pref:skype:zoe.example
+BDAY;X-APPLE-OMIT-YEAR=1604:1604-03-15
+NOTE:Line 1\nLine 2\; semi\, comma \\ back
+X-SOCIALPROFILE;type=twitter:x-apple:zoe
+CATEGORIES:Friends,Work
+PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQSkZJRgABAQAAAQABAAD/
+ 2wBDAP//
+UID:apple-1@example.com
+X-ABUID:apple-1@example.com:ABPerson
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//macOS 15.1//EN
+N:;;;;
+FN:Book Club
+X-ADDRESSBOOKSERVER-KIND:group
+X-ADDRESSBOOKSERVER-MEMBER:urn:uuid:apple-1@example.com
+UID:apple-group-1
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+N:;;;;
+FN:Globex
+ORG:Globex;
+X-ABShowAs:COMPANY
+TEL;type=WORK;type=VOICE:+1 555 0199
+UID:apple-org-1
+END:VCARD

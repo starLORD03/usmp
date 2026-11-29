@@ -91,11 +91,13 @@ spec/                       # language-neutral — the protocol itself
   usmp-spec.md              # normative spec (RFC 2119 language)
   schemas/core/             # envelope, manifest, loss record, report, capability manifest
   schemas/domains/calendar/v1/
+  schemas/domains/contacts/v1/
 src/usmp/
   core/                     # models, bundle, engine, verify, report, errors
   sdk/                      # Reader/Writer protocols, base classes, registry (entry points)
   domains/calendar/         # canonical model + helpers (recurrence, tz)
-  connectors/               # built-in connectors: ics, caldav, google
+  domains/contacts/         # canonical model, selection, data warnings
+  connectors/               # built-in connectors: ics, caldav, google, vcard
   testing/                  # conformance kit (pytest plugin) for connector authors
   cli/                      # `usmp` command + interactive wizard
 tests/  unit/  integration/  conformance/

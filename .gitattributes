@@ -1,2 +1,3 @@
 * text=auto eol=lf
 *.ics text eol=crlf
+*.vcf text eol=crlf

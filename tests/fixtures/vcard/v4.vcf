@@ -1,0 +1,14 @@
+BEGIN:VCARD
+VERSION:4.0
+KIND:group
+FN:Team
+UID:urn:uuid:team-1
+MEMBER:urn:uuid:apple-1@example.com
+EMAIL;TYPE=work;PREF=2;PID=1.1:team@example.com
+ANNIVERSARY:20100615
+BDAY:--0229
+TEL;VALUE=uri;TYPE="voice,cell":tel:+1-555-0100
+RELATED;TYPE=friend;VALUE=text:Sam
+PHOTO:data:image/png;base64,iVBORw0KGgo=
+GENDER:F
+END:VCARD
