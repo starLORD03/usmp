@@ -42,6 +42,7 @@ nav:
       - guides/google.md
       - guides/contacts-vcard.md
       - guides/contacts-carddav.md
+      - guides/contacts-google.md
       - guides/writing-a-connector.md
   - Security: security/threat-model.md
   - Limitations: limitations.md

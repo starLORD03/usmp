@@ -20,6 +20,10 @@ project, so your data and tokens never pass through anyone else.
 5. **Clients → Create client**: application type **Desktop app**. Download the JSON file,
    e.g. `client_secret.json`. Keep it private.
 
+!!! tip "Contacts too"
+    The same client works for Google Contacts: enable the **People API** as well and sign in
+    with `--contacts`. See [Contacts: Google Contacts](contacts-google.md).
+
 !!! note "Testing mode is fine"
     While the app is in *Testing*, Google allows up to 100 test users and asks you to sign in
     again every 7 days. That is enough for personal migrations.

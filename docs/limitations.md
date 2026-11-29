@@ -13,7 +13,6 @@ collects those cases, plus what USMP doesn't do yet, so you can decide before yo
 
 | Not yet | Status |
 |---|---|
-| Google Contacts directly | Contacts work with `.vcf` files ([guide](guides/contacts-vcard.md)) and iCloud, Nextcloud and Fastmail ([guide](guides/contacts-carddav.md)). Google Contacts is next in [Phase 4](plan/ROADMAP.md); until then, export a `.vcf` from Google |
 | Tasks, reminders lists, notes | Tasks are [Phase 4](plan/ROADMAP.md). Tasks (`VTODO`) inside a `.ics` file are reported, not copied |
 | Outlook / Microsoft 365 | Planned in Phase 3 |
 | Ongoing sync | USMP copies once. Running the same migration again adds only new events and never duplicates, but changes and deletions in the source after the first run are not copied |
@@ -110,6 +109,21 @@ Everything above for `.vcf` files applies; the cards are the same. Declared:
 | An address book name that is already taken | A new one is made as `Work (2)` |
 | Name and description, with `addressbook=` | Merging keeps the existing address book's own |
 
+## Contacts in Google Contacts
+
+Everything above for `.vcf` files applies. Details Google has no exact place for (vCard types,
+the preferred email, a second note, another app's details) are written in Google's nearest form
+and also kept privately on the contact, so they come back exactly
+([guide](guides/contacts-google.md)). Declared:
+
+| Not kept | Why |
+|---|---|
+| Address book names and descriptions | Google has one contacts list: everything goes into it |
+| Photos larger than about 6 KB, byte for byte | Google re-encodes uploaded photos; its copy is kept |
+| A value too large to keep beside the contact (over 8,000 characters) | Google's nearest version is written |
+
+An edit made in Google Contacts to such a field always wins over the kept original.
+
 ## Warnings about your data
 
 These are not losses. USMP points them out in the preview and changes nothing:
@@ -127,7 +141,8 @@ These are not losses. USMP points them out in the preview and changes nothing:
 | `.ics` → Google Calendar, 1,000 events (recurring series, exceptions, many time zones), real account | 0 mismatch, 0 missing, 0 declared losses |
 | `.ics` ↔ CalDAV (Radicale), on every code change | 0 mismatch, 0 missing |
 | `.vcf` ↔ CardDAV (Radicale), 1,000 synthetic contacts with groups and photos, on every code change | 0 mismatch, 0 missing, 0 declared losses |
-| iCloud and Nextcloud, real accounts | In progress |
+| `.vcf` ↔ Google Contacts (simulated People API), 1,000 synthetic contacts, on every code change | 0 mismatch, 0 missing; only the address book's name declared |
+| iCloud, Nextcloud and Google Contacts, real accounts | In progress |
 | `.vcf` → `.vcf` and JSON, 1,000 synthetic contacts and Apple, Google, Outlook and vCard 4.0 exports, on every code change | 0 mismatch, 0 missing, 0 declared losses for the synthetic contacts |
 
 Found something missing from this list? [Open an issue](https://github.com/starLORD03/usmp/issues).

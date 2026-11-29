@@ -2,8 +2,8 @@
 
 Each path must end with 0 mismatched and 0 missing items. Google runs against the simulated API
 and CalDAV against a real Radicale server. The 1,000-contact address book takes the CardDAV paths
-the same way. Real iCloud and Nextcloud accounts are checked by hand
-(see the guides).
+the same way, and the Google Contacts paths against a simulated People API. Real iCloud,
+Nextcloud and Google accounts are checked by hand (see the guides).
 """
 
 import os
@@ -16,10 +16,12 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from tests.connectors.fake_google import NO_WAIT, FakeGoogle
+from tests.connectors.fake_people import FakePeople
 from usmp.connectors import gcal
 from usmp.connectors.caldav import CalDavConnector
 from usmp.connectors.carddav import CardDavConnector
 from usmp.connectors.gcal import GoogleCalendarConnector
+from usmp.connectors.gcontacts import GoogleContactsConnector
 from usmp.connectors.ics import IcsConnector
 from usmp.connectors.memory import MemoryConnector
 from usmp.connectors.vcard import VcardConnector
@@ -138,6 +140,28 @@ def test_vcf_file_to_carddav_and_back(
     for result in (there, back):
         assert result.report is not None
         assert result.report.summary.verified_with_declared_loss == 0, "vCard keeps everything"
+
+
+def test_vcf_file_to_google_contacts_and_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakePeople()
+    monkeypatch.setattr(
+        GoogleContactsConnector, "session_for", staticmethod(lambda account, write: fake.session)
+    )
+    monkeypatch.setattr(gcal._Api, "policy", NO_WAIT)
+    google = GoogleContactsConnector({"account": "me@example.com"})
+    path = tmp_path / "test-contacts.vcf"
+    synthetic_contacts.main([str(path), "--contacts", str(EVENTS)])
+
+    with fake:
+        there = run(VcardConnector({"path": str(path)}), google, tmp_path, "vcf-google")
+        back = run(google, VcardConnector({"path": str(tmp_path / "back")}), tmp_path, "google-vcf")
+
+    assert there.report is not None and back.report is not None
+    # Only the address book's name: Google has one contacts list.
+    assert there.report.summary.verified_with_declared_loss == 1
+    assert back.report.summary.verified_with_declared_loss == 0
 
 
 def test_generator_will_not_overwrite_a_file(tmp_path: Path) -> None:

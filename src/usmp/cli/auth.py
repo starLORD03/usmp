@@ -62,8 +62,17 @@ def google(
             help="Print the sign-in link instead of opening a browser (use any private window).",
         ),
     ] = False,
+    contacts: Annotated[
+        bool,
+        typer.Option(
+            "--contacts",
+            help="Sign in for Google Contacts instead of Google Calendar (needs the People API "
+            "enabled in your Google Cloud project).",
+        ),
+    ] = False,
 ) -> None:
-    """Sign in to Google Calendar in your browser and keep the token in the keychain."""
+    """Sign in to Google Calendar (or, with --contacts, Google Contacts) and keep the token in
+    the keychain. Calendar and contacts sign-ins are kept separately."""
     from usmp.connectors import gcal
 
     try:
@@ -76,11 +85,22 @@ def google(
             console.print(
                 "Open the link below in any browser (a private window works) and approve."
             )
-        account, token = gcal.sign_in(str(client_secrets), write=write, open_browser=not no_browser)
-        credentials.set_secret(gcal.NAME, gcal.token_account(account, write), token)
+        if contacts:
+            account, token = gcal.sign_in(
+                str(client_secrets), write=write, open_browser=not no_browser, contacts=True
+            )
+        else:
+            account, token = gcal.sign_in(
+                str(client_secrets), write=write, open_browser=not no_browser
+            )
+        credentials.set_secret(
+            gcal.NAME, gcal.token_account(account, write, contacts=contacts), token
+        )
     except (KeyringError, ConnectorError) as exc:
         console.print(f"[red]✗ {exc}[/red]")
         raise typer.Exit(2) from exc
     access = "read and write" if write else "read-only"
-    console.print(f"[green]✓ Signed in to Google as {account} ({access}).[/green]")
-    console.print(f"  Use it as: google:account={account}")
+    what = "Google Contacts" if contacts else "Google Calendar"
+    console.print(f"[green]✓ Signed in to {what} as {account} ({access}).[/green]")
+    connector = "google_contacts" if contacts else "google"
+    console.print(f"  Use it as: {connector}:account={account}")
