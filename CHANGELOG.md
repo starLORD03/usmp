@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0](https://github.com/starLORD03/usmp/compare/v0.2.0...v0.3.0) (2026-11-29)
+
+
+### Features
+
+* **contacts:** CardDAV connector for iCloud, Nextcloud and Fastmail ([#79](https://github.com/starLORD03/usmp/issues/79)) ([6712026](https://github.com/starLORD03/usmp/commit/67120264d2e8dd8fbc8acf3e1f0a37002f4d58dc))
+* **contacts:** contacts model usmp.contacts/v1 and vCard connector ([#76](https://github.com/starLORD03/usmp/issues/76)) ([8e77128](https://github.com/starLORD03/usmp/commit/8e77128b63f5df04345a923e12df1822a834d800))
+
+
+### Documentation
+
+* no side effects inside assert statements (CodeQL) ([#80](https://github.com/starLORD03/usmp/issues/80)) ([983a75a](https://github.com/starLORD03/usmp/commit/983a75a93bf77e39b98be6a307f8a07bda413685))
+* update Limitations for 0.2.0 (undo and encrypted backups shipped) ([#78](https://github.com/starLORD03/usmp/issues/78)) ([62ddf7d](https://github.com/starLORD03/usmp/commit/62ddf7da9745a0e9dc91e5c7cb93fd06ca5f9397))
+
 ## [0.2.0](https://github.com/starLORD03/usmp/compare/v0.1.0...v0.2.0) (2026-11-29)
 
 
