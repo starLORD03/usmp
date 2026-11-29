@@ -97,7 +97,7 @@ src/usmp/
   sdk/                      # Reader/Writer protocols, base classes, registry (entry points)
   domains/calendar/         # canonical model + helpers (recurrence, tz)
   domains/contacts/         # canonical model, selection, data warnings
-  connectors/               # built-in connectors: ics, caldav, google, vcard
+  connectors/               # built-in: ics, caldav, google, vcard, carddav, google_contacts
   testing/                  # conformance kit (pytest plugin) for connector authors
   cli/                      # `usmp` command + interactive wizard
 tests/  unit/  integration/  conformance/

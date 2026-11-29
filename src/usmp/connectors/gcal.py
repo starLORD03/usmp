@@ -14,6 +14,7 @@ and sends no invitations; modified occurrences update the matching instance of t
 
 import hashlib
 import json
+import os
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
@@ -154,10 +155,22 @@ def _require_google() -> Any:
 # --- HTTP --------------------------------------------------------------------------------------
 
 
+_SERVICE_DISABLED = ("SERVICE_DISABLED", "accessNotConfigured", "has not been used in project")
+
+
 class _Api:
-    """Thin client for the Calendar API with retries and plain-language errors."""
+    """Thin client for a Google API (the Calendar API by default) with retries and
+    plain-language errors. Subclasses change the class attributes for another API."""
 
     policy: ClassVar[RetryPolicy | None] = None  # None: the SDK default
+    base: ClassVar[str] = API
+    service: ClassVar[str] = "Google Calendar"
+    api_name: ClassVar[str] = "Google Calendar API"
+    enable_url: ClassVar[str] = (
+        "https://console.cloud.google.com/apis/library/calendar-json.googleapis.com"
+    )
+    auth_command: ClassVar[str] = "usmp auth google"
+    conflict: ClassVar[str] = "the event already exists in the target calendar"
 
     def __init__(self, session: Any, *, read_only: bool) -> None:
         self._session = session
@@ -182,7 +195,7 @@ class _Api:
         """
         if self._read_only and method != "GET":
             raise ConnectorError(f"blocked a {method} request: this source is read-only")
-        url = API + path
+        url = self.base + path
         repeatable = method in _REPEATABLE
         unclear: list[bool] = []  # an earlier try may have been carried out
 
@@ -192,7 +205,7 @@ class _Api:
                     method, url, params=params, json=body, headers=headers, timeout=60
                 )
             except OSError as exc:
-                return self._unclear(f"cannot reach Google Calendar: {exc}", None, unclear,
+                return self._unclear(f"cannot reach {self.service}: {exc}", None, unclear,
                                      repeatable or recover is not None)  # fmt: skip
             status = response.status_code
             wait = parse_retry_after(response.headers.get("Retry-After"))
@@ -200,10 +213,10 @@ class _Api:
             if status in _NOT_DONE_STATUS or (
                 status == 403 and "ratelimitexceeded" in text.lower()
             ):
-                raise TransientError(f"Google Calendar is rate limiting (HTTP {status})",
+                raise TransientError(f"{self.service} is rate limiting (HTTP {status})",
                                      retry_after=wait)  # fmt: skip
             if status in _UNCLEAR_STATUS:
-                return self._unclear(f"Google Calendar error {status}", wait, unclear,
+                return self._unclear(f"{self.service} error {status}", wait, unclear,
                                      repeatable or recover is not None, text)  # fmt: skip
             if status in statuses:
                 return status
@@ -215,7 +228,7 @@ class _Api:
 
         return retrying(
             attempt,
-            what="Google Calendar",
+            what=self.service,
             policy=self.policy,
             before_retry=(lambda: recover() if unclear else None) if recover else None,
         )
@@ -230,29 +243,37 @@ class _Api:
         unclear.append(True)
         raise TransientError(message, retry_after=wait)
 
-    @staticmethod
-    def _answer(status: int, text: str, response: Any) -> Any:
+    def _answer(self, status: int, text: str, response: Any) -> Any:
         if status == 401:
             raise ConnectorError(
-                "Google sign-in expired or was revoked: run `usmp auth google` again"
+                f"Google sign-in expired or was revoked: run `{self.auth_command}` again"
+            )
+        if status == 403 and any(s in text for s in _SERVICE_DISABLED):
+            raise ConnectorError(
+                f"the {self.api_name} is not enabled in your Google Cloud project: enable it at "
+                f"{self.enable_url} (in the project of your OAuth client), wait a minute, then "
+                "try again"
             )
         if status == 403 and "insufficient" in text.lower():
             raise ConnectorError(
-                "this Google sign-in is read-only: run `usmp auth google --write` to allow writing"
+                f"this Google sign-in is read-only: run `{self.auth_command} --write` to allow "
+                "writing"
             )
         if status == 409:
-            raise ConnectorError("the event already exists in the target calendar")
+            raise ConnectorError(self.conflict)
         if status >= 400:
-            raise ConnectorError(f"Google Calendar error {status}: {text[:300]}")
+            raise ConnectorError(f"{self.service} error {status}: {text[:300]}")
         return response.json() if response.content else None
 
-    def pages(self, path: str, params: Mapping[str, Any]) -> Iterator[dict[str, Any]]:
+    def pages(
+        self, path: str, params: Mapping[str, Any], key: str = "items"
+    ) -> Iterator[dict[str, Any]]:
         token: str | None = None
         while True:
             page = self.call(
                 "GET", path, params={**params, **({"pageToken": token} if token else {})}
             )
-            yield from page.get("items", [])
+            yield from page.get(key, [])
             token = page.get("nextPageToken")
             if not token:
                 return
@@ -1017,19 +1038,47 @@ def _import_loss(
 # --- Authentication ----------------------------------------------------------------------------
 
 
-def token_account(account: str, write: bool) -> str:
-    return f"{account}:{'write' if write else 'read'}"
+CONTACTS_READ_SCOPE = "https://www.googleapis.com/auth/contacts.readonly"
+CONTACTS_WRITE_SCOPE = "https://www.googleapis.com/auth/contacts"
+EMAIL_SCOPE = "https://www.googleapis.com/auth/userinfo.email"
+USERINFO = "https://www.googleapis.com/oauth2/v3/userinfo"
 
 
-def sign_in(client_secrets: str, *, write: bool, open_browser: bool = True) -> tuple[str, str]:
-    """Run the browser sign-in and return ``(account email, credentials JSON)``."""
+def token_account(account: str, write: bool, *, contacts: bool = False) -> str:
+    """The keychain account a Google token is filed under.
+
+    Calendar and contacts sign-ins are separate tokens (``me@x:write`` and
+    ``me@x:contacts-write``), so signing in for contacts never replaces a calendar sign-in.
+    """
+    access = "write" if write else "read"
+    return f"{account}:contacts-{access}" if contacts else f"{account}:{access}"
+
+
+def auth_command(*, write: bool, contacts: bool = False) -> str:
+    """The command that signs in with the access a connector needs."""
+    flags = (" --contacts" if contacts else "") + (" --write" if write else "")
+    return f"usmp auth google --client-secrets client_secret.json{flags}"
+
+
+def sign_in(
+    client_secrets: str, *, write: bool, open_browser: bool = True, contacts: bool = False
+) -> tuple[str, str]:
+    """Run the browser sign-in and return ``(account email, credentials JSON)``.
+
+    For contacts the account is read from Google's user-info endpoint (``userinfo.email``
+    scope), since a contacts-only sign-in cannot open the calendar.
+    """
     transport = _require_google()
     from google_auth_oauthlib.flow import InstalledAppFlow  # type: ignore[import-untyped]
 
+    if contacts:
+        scopes = [CONTACTS_WRITE_SCOPE if write else CONTACTS_READ_SCOPE, EMAIL_SCOPE]
+        # Google may add "openid" to the granted scopes; that is not a reason to fail.
+        os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
+    else:
+        scopes = [WRITE_SCOPE if write else READ_SCOPE]
     flow = InstalledAppFlow.from_client_secrets_file(
-        client_secrets,
-        scopes=[WRITE_SCOPE if write else READ_SCOPE],
-        autogenerate_code_verifier=True,
+        client_secrets, scopes=scopes, autogenerate_code_verifier=True
     )
     creds = flow.run_local_server(
         port=0,
@@ -1037,28 +1086,48 @@ def sign_in(client_secrets: str, *, write: bool, open_browser: bool = True) -> t
         authorization_prompt_message="Sign in here: {url}",
         success_message="Signed in to USMP. You can close this window.",
     )
+    if contacts:
+        _check_granted(creds, scopes[0], write=write)
     session = transport.AuthorizedSession(creds)
+    if contacts:
+        response = session.get(USERINFO, timeout=60)
+        if response.status_code != 200 or not response.json().get("email"):
+            raise ConnectorError(f"cannot read the signed-in account (HTTP {response.status_code})")
+        return str(response.json()["email"]), str(creds.to_json())
     primary = _Api(session, read_only=True).call("GET", "/calendars/primary")
     return str(primary["id"]), str(creds.to_json())
 
 
-def session_factory(account: str, *, write: bool) -> Callable[[], Any]:
+def _check_granted(creds: Any, scope: str, *, write: bool) -> None:
+    """Refuse a sign-in where the person unticked the contacts permission on Google's screen.
+
+    Scope checking is relaxed for contacts (Google may add ``openid``), so check it here.
+    """
+    granted = getattr(creds, "granted_scopes", None) or getattr(creds, "scopes", None)
+    if granted is not None and scope not in set(granted):
+        raise ConnectorError(
+            "Google did not give access to your contacts (the permission was not ticked): run "
+            f"`{auth_command(write=write, contacts=True)}` again and allow access to contacts"
+        )
+
+
+def session_factory(account: str, *, write: bool, contacts: bool = False) -> Callable[[], Any]:
     """Build an authorised HTTP session from the keychain, refreshing the token as needed."""
 
     def make() -> Any:
         transport = _require_google()
         from google.oauth2.credentials import Credentials
 
-        key = token_account(account, write)
+        key = token_account(account, write, contacts=contacts)
         stored = credentials.get_secret(NAME, key)
         if stored is None and not write:
-            key = token_account(account, True)  # a write sign-in can also read
+            key = token_account(account, True, contacts=contacts)  # a write sign-in can also read
             stored = credentials.get_secret(NAME, key)
         if stored is None:
-            flag = " --write" if write else ""
+            what = " for contacts" if contacts else ""
             raise ConnectorError(
-                f"not signed in to Google as {account}: run "
-                f"`usmp auth google --client-secrets client_secret.json{flag}`"
+                f"not signed in to Google{what} as {account}: run "
+                f"`{auth_command(write=write, contacts=contacts)}`"
             )
         info = json.loads(stored)
         creds = Credentials.from_authorized_user_info(info)  # type: ignore[no-untyped-call]

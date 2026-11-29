@@ -43,6 +43,7 @@ usmp = "usmp.cli.app:main"
 
 [project.entry-points."usmp.connectors"]
 google = "usmp.connectors.gcal:GoogleCalendarConnector"
+google_contacts = "usmp.connectors.gcontacts:GoogleContactsConnector"
 caldav = "usmp.connectors.caldav:CalDavConnector"
 carddav = "usmp.connectors.carddav:CardDavConnector"
 ics = "usmp.connectors.ics:IcsConnector"

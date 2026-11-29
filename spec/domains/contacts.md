@@ -118,6 +118,35 @@ Implementations MUST reject items of this domain whose payload is invalid or not
   merged into it; the writer declares losses on the address book's `name` and
   `description` before migrating.
 
+* **Google Contacts (People API).** The account's contacts are one `address_book` (native id
+  `people/me`), so its `name` and `description` are not writable. A person is a `contact` (native
+  id its `resourceName`); `names` ↔ `name`/`full_name` (`unstructuredName`), `nicknames`,
+  `organizations` ↔ `organizations`/`titles`/`roles` (`department`, `title`, `jobDescription`),
+  `emailAddresses`, `phoneNumbers` (vCard types ↔ Google's: `cell` ↔ `mobile`, `fax,home` ↔
+  `homeFax`, …; any other type that is a lower-case token is a type, anything else a `label`),
+  `addresses`, `urls`, `imClients` ↔ `online_services` (`protocol:username`), `birthdays`, the
+  first exact `anniversary` event, `biographies` ↔ `notes`, `relations` ↔ `related`. The user's
+  labels are `categories`; a `kind: group` card is a label of its own whose members are the
+  people in it. Membership of Google's system labels other than My Contacts goes into
+  `provider_data.google.memberships`; writers set only Starred, the one apps may set. Google has no UID:
+  readers use the `resourceName`, and writers keep the contact's `uid` in `clientData`.
+* People fields with no place in the model (`genders`, `userDefined`, `occupations`, other
+  `events`, membership of Starred, other apps' `clientData`, …) go into `provider_data.google`,
+  as Google returns them without what Google adds itself (`metadata`, `formattedType`, …). So does
+  any mapped field the mapping would not give back exactly (a phonetic name, a relation type that
+  is not a token, a one-line address). Writers restore them, so Google → anywhere → Google is
+  exact; fields Google does not accept from apps (`skills`, `fileAses`) are kept as originals.
+* **Keeping originals (Google).** Where the People fields written for a contact would not read
+  back as the canonical value, writers also keep the canonical value in the contact's
+  `clientData` (`usmp.f.<field>.<n>`, JSON in chunks of 1,000 characters) with a fingerprint of the
+  field as Google shows it (`usmp.h.<field>`: the first 16 hex digits of the SHA-256 of its
+  canonical JSON). Readers restore a kept value only while the fingerprint still matches, so an
+  edit made in Google wins. A value longer than 8,000 characters is not kept and is declared as a
+  `value_converted` loss before migrating. Uploaded photos are fingerprinted by the link Google
+  gives the uploaded copy. Writers mark contacts and group labels with `usmp_id` and category
+  labels they create with `usmp_label` in `clientData`; readers MUST NOT put these into the
+  payload or `provider_data`.
+
 ## 6. Selecting contacts
 
 How a selection (core spec §8.2) applies to contacts items:
