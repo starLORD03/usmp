@@ -7,7 +7,9 @@ flushed as they are written, so a run stopped at any point (Ctrl+C, a crash, a l
 leaves a usable record. A damaged last line, from a run killed mid-write, is ignored.
 
 Records hold item ids, target ids and loss details, never credentials: target configuration keys
-that look like secrets are left out.
+that look like secrets are left out. When the backup is encrypted the record is *private*: loss
+details, which can name attendees or calendars, are left out too, so the file next to the
+encrypted backup reveals nothing of the calendar's content.
 """
 
 import os
@@ -135,9 +137,15 @@ class ProgressLog:
         bundle_path: Path,
         header: ProgressHeader,
         written: Mapping[str, WrittenItem] | None = None,
+        *,
+        private: bool = False,
     ) -> None:
-        """Start the record afresh with ``header`` and the items already ``written``."""
+        """Start the record afresh with ``header`` and the items already ``written``.
+
+        A ``private`` record keeps no loss details (used next to encrypted backups).
+        """
         self.path = progress_path(bundle_path)
+        self._private = private
         self.header = header
         self.items: dict[str, WrittenItem] = {}
         self._fh: IO[str]
@@ -176,6 +184,7 @@ class ProgressLog:
         selection: Selection | None = None,
         source_connector: str | None = None,
         source_config: Mapping[str, str] | None = None,
+        private: bool = False,
     ) -> Self:
         header = ProgressHeader(
             started_at=datetime.now(UTC),
@@ -188,7 +197,7 @@ class ProgressLog:
             source_connector=source_connector,
             source_config=safe_config(source_config) if source_config is not None else None,
         )
-        return cls(bundle_path, header)
+        return cls(bundle_path, header, private=private)
 
     def _line(self, text: str) -> None:
         self._fh.write(text + "\n")
@@ -204,7 +213,10 @@ class ProgressLog:
             WrittenItem(
                 usmp_id=result.usmp_id,
                 native_id=result.native_id,
-                losses=list(result.losses),
+                losses=[
+                    loss.model_copy(update={"detail": ""}) if self._private else loss
+                    for loss in result.losses
+                ],
                 already_present=already_present,
                 created=result.created,
             )
